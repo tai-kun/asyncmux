@@ -1,125 +1,21 @@
-import { createAsyncContextStorage } from "./_async-context.js";
-import type { AsyncContextStorage } from "./_async-context.js";
 import { createDeferred } from "./_deferred.js";
 import log, { isLogDebugEnabled } from "./_logger.js";
+import { createReentrancyGuard } from "./_reentrancy.js";
+import type { LockType, ReentrancyGuard, ReentrancyHandle } from "./_reentrancy.js";
 import AsyncmuxLock from "./asyncmux-lock.js";
-import { ReentrantLockError } from "./errors.js";
-
-type LockType = "R" | "W";
 
 interface LockRequest {
   readonly key: string | null;
+  readonly reentrancy: ReentrancyHandle | undefined;
   reject: (ex: unknown) => void;
   resolve: (lock: AsyncmuxLock) => void;
-  readonly store: ReentrancyStore | undefined;
-  readonly token: symbol | undefined;
   readonly type: LockType;
 }
 
-interface ReentrancyStore {
-  closing: boolean;
-  readonly held: Map<Asyncmux, Set<LockRequest>>;
-  token: symbol;
-}
-
-const reentrancyStorage: AsyncContextStorage<ReentrancyStore> | undefined =
-  createAsyncContextStorage<ReentrancyStore>();
+const reentrancyGuard: ReentrancyGuard | undefined = createReentrancyGuard();
 
 function max(a: number, b: number): number {
   return a > b ? a : b;
-}
-
-function conflicts(
-  aType: LockType,
-  aKey: string | null,
-  bType: LockType,
-  bKey: string | null,
-): boolean {
-  if ((aType === "W" && aKey === null) || (bType === "W" && bKey === null)) {
-    return true;
-  }
-
-  if ((aType === "R" && aKey === null) || (bType === "R" && bKey === null)) {
-    return aType === "W" || bType === "W";
-  }
-
-  return aKey === bKey && (aType === "W" || bType === "W");
-}
-
-function getOrCreateReentrancyStore(
-  storage: AsyncContextStorage<ReentrancyStore>,
-): ReentrancyStore {
-  let store = storage.getStore();
-  if (!store) {
-    store = {
-      held: new Map(),
-      token: Symbol(),
-      closing: false,
-    };
-    storage.enterWith(store);
-  }
-
-  return store;
-}
-
-function closeReentrancyFrame(store: ReentrancyStore): void {
-  if (store.closing) {
-    return;
-  }
-
-  store.closing = true;
-  queueMicrotask(() => {
-    store.token = Symbol();
-    store.closing = false;
-  });
-}
-
-function hasConflictingLock(
-  store: ReentrancyStore,
-  instance: Asyncmux,
-  type: LockType,
-  key: string | null,
-): boolean {
-  const held = store.held.get(instance);
-  if (!held) {
-    return false;
-  }
-
-  for (const req of held) {
-    if (req.token !== store.token && conflicts(type, key, req.type, req.key)) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-function markHeld(req: LockRequest, instance: Asyncmux): void {
-  const { store } = req;
-  if (!store) {
-    return;
-  }
-
-  let held = store.held.get(instance);
-  if (!held) {
-    held = new Set();
-    store.held.set(instance, held);
-  }
-
-  held.add(req);
-}
-
-function unmarkHeld(req: LockRequest, instance: Asyncmux): void {
-  const { store } = req;
-  const held = store?.held.get(instance);
-  if (!store || !held) {
-    return;
-  }
-
-  held.delete(req);
-  if (held.size === 0) {
-    store.held.delete(instance);
-  }
 }
 
 class LockState {
@@ -304,7 +200,7 @@ export default class Asyncmux {
       }
 
       this.#activeState.remove(req);
-      unmarkHeld(req, this);
+      req.reentrancy?.unmarkHeld();
 
       if (isLogDebugEnabled()) {
         log.debug("State after release: {state}", { state: this.#activeState.snapshot() });
@@ -319,25 +215,10 @@ export default class Asyncmux {
     key: string | null,
     signal: AbortSignal | undefined,
   ): Promise<AsyncmuxLock> {
-    const storage = this.#preventsReentrancy ? reentrancyStorage : undefined;
-    let store: ReentrancyStore | undefined;
-
-    if (storage) {
-      store = getOrCreateReentrancyStore(storage);
-
-      if (hasConflictingLock(store, this, type, key)) {
-        if (isLogDebugEnabled()) {
-          log.debug("Reentrant lock request detected: type={type}, key={key}", {
-            key,
-            type,
-          });
-        }
-
-        throw new ReentrantLockError();
-      }
-
-      closeReentrancyFrame(store);
-    }
+    const reentrancy =
+      this.#preventsReentrancy && reentrancyGuard
+        ? reentrancyGuard.enter(this, type, key)
+        : undefined;
 
     if (signal?.aborted) {
       if (isLogDebugEnabled()) {
@@ -358,10 +239,9 @@ export default class Asyncmux {
     const req: LockRequest = {
       key,
       type,
-      store,
-      token: store?.token,
       reject,
       resolve,
+      reentrancy,
     };
 
     if (signal) {
@@ -396,7 +276,7 @@ export default class Asyncmux {
 
     if (!this.#activeState.conflicts(req) && !this.#pendingState.conflicts(req)) {
       this.#activeState.add(req);
-      markHeld(req, this);
+      req.reentrancy?.markHeld();
       req.resolve(this.#createLock(req));
 
       return promise;
@@ -458,7 +338,7 @@ export default class Asyncmux {
 
             this.#activeState.add(req);
             this.#pendingState.remove(req);
-            markHeld(req, this);
+            req.reentrancy?.markHeld();
 
             req.resolve(this.#createLock(req));
           } else {
