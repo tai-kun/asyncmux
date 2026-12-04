@@ -1,5 +1,5 @@
 name: "リリース"
-run-name: "${{ github.event.inputs.version }}"
+run-name: "リリース ${{ inputs.dry-run && '[dry-run] ' || '' }}${{ github.event.inputs.version }}"
 
 on:
   workflow_dispatch:
@@ -7,6 +7,16 @@ on:
       version:
         description: "バージョン（例:「1.2.3」「package-name@1.2.3」）"
         required: true
+      dry-run:
+        description: "公開せずに検証のみ行う（コミット・タグ・Release・npm 公開を省略）"
+        required: false
+        type: boolean
+        default: false
+      skip-checks:
+        description: "静的検証・テストを省略する（CI 済みの場合用）"
+        required: false
+        type: boolean
+        default: false
 
 defaults:
   run:
@@ -17,11 +27,55 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
+  test:
+    if: inputs.skip-checks != true
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    # ブラウザーはコンテナーに同梱されているため、playwright install（apt 実行）を行わない。
+    # タグの版は scripts/update-playwright-image.mjs が catalog に合わせて更新する。
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    steps:
+      - name: "チェックアウト"
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: "HOME の所有権を修正"
+        # GitHub はコンテナー内の HOME を /github/home に上書きする。
+        # 所有者が実行ユーザーと異なると Firefox が起動できないため、最初に揃える。
+        run: chown -R "$(id -u):$(id -g)" "$HOME"
+
+      - name: "mise をセットアップ"
+        uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+
+      - name: "依存関係をインストール"
+        run: pnpm install --frozen-lockfile
+
+      - name: "ルートの検証"
+        run: mise run test:check
+
+      - name: "ビルド"
+        run: node scripts/release/each-workspace.mjs build
+
+      - name: "静的検証"
+        run: node scripts/release/each-workspace.mjs check
+
+      - name: "テスト"
+        run: node scripts/release/each-workspace.mjs test
+
   release:
+    needs: test
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    permissions:
+      contents: write
+      id-token: write
     timeout-minutes: 60
     runs-on: ubuntu-latest
     outputs:
@@ -35,6 +89,7 @@ jobs:
           package: ${{ github.event.inputs.version }}
 
       - name: "チェックアウト"
+        # zizmor: ignore[artipacked] release ジョブはコミット・タグの push を行うため資格情報を保持します。
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
@@ -43,359 +98,142 @@ jobs:
         uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
 
       - name: "依存関係をインストール"
-        run: pnpm i
+        run: |
+          node --version
+          pnpm --version
+          npm --version
+          pnpm install --frozen-lockfile
+
+      - name: "ワークスペース定義の検証（チェック省略時）"
+        if: inputs.skip-checks == true
+        run: |
+          node scripts/sort-workspaces.mjs
+          node scripts/check-workspaces.mjs
 
       - name: "ビルド"
-        run: |
-          for dir in $(jq -r '.workspaces[]' package.json); do
-            if [ "$dir" = "website" ] || [ ! -f "$dir/package.json" ]; then
-              continue
-            fi
-
-            if ! jq -e '.scripts.build' "$dir/package.json" >/dev/null; then
-              echo "::notice::$dir には build スクリプトがないためスキップします。"
-              continue
-            fi
-
-            echo "::group::$dir"
-            (
-              cd "$dir" || exit 1
-              npm run build
-            )
-            echo "::endgroup::"
-          done
-
-      - name: "format"
-        run: |
-          for dir in $(jq -r '.workspaces[]' package.json); do
-            if [ "$dir" = "website" ] || [ ! -f "$dir/package.json" ]; then
-              continue
-            fi
-
-            echo "::group::$dir"
-            (
-              cd "$dir" || exit 1
-
-              if ! mise tasks --json | jq -e '.[] | select(.name == "test:format")' >/dev/null; then
-                echo "::notice::$dir には test:format タスクがないためスキップします。"
-                exit 0
-              fi
-
-              mise run test:format
-            )
-            echo "::endgroup::"
-          done
-
-      - name: "lint"
-        run: |
-          for dir in $(jq -r '.workspaces[]' package.json); do
-            if [ "$dir" = "website" ] || [ ! -f "$dir/package.json" ]; then
-              continue
-            fi
-
-            echo "::group::$dir"
-            (
-              cd "$dir" || exit 1
-
-              if ! mise tasks --json | jq -e '.[] | select(.name == "test:lint")' >/dev/null; then
-                echo "::notice::$dir には test:lint タスクがないためスキップします。"
-                exit 0
-              fi
-
-              mise run test:lint
-            )
-            echo "::endgroup::"
-          done
-
-      - name: "テスト"
-        run: |
-          for dir in $(jq -r '.workspaces[]' package.json); do
-            if [ "$dir" = "website" ] || [ ! -f "$dir/package.json" ]; then
-              continue
-            fi
-
-            echo "::group::$dir"
-            (
-              cd "$dir" || exit 1
-
-              if grep -q "playwright" package.json; then
-                npx playwright install --with-deps
-              fi
-
-              if [ -f scripts/pretest.sh ]; then
-                bash -euo pipefail ./scripts/pretest.sh
-              fi
-
-              if ! mise tasks --json | jq -e '.[] | select(.name == "test")' >/dev/null; then
-                echo "::notice::$dir には test タスクがないためスキップします。"
-                exit 0
-              fi
-
-              mise run test
-            )
-            echo "::endgroup::"
-          done
+        run: node scripts/release/each-workspace.mjs build
 
       - name: "公開パッケージを決定"
         id: packages
         env:
           PACKAGE_NAME: ${{ steps.pkg.outputs.name }}
           VERSION: ${{ steps.pkg.outputs.version }}
-        run: |
-          git fetch --tags --force
+        run: node scripts/release/determine-packages.mjs
 
-          matched=false
-          non_private_count=0
-          list=""
-
-          for dir in $(jq -r '.workspaces[]' package.json); do
-            if [ "$dir" = "website" ] || [ ! -f "$dir/package.json" ]; then
-              continue
-            fi
-
-            if [ "$(jq -r '.private // false' "$dir/package.json")" = "true" ]; then
-              continue
-            fi
-
-            non_private_count=$((non_private_count + 1))
-            name=$(jq -r '.name' "$dir/package.json")
-
-            if [ "$PACKAGE_NAME" != "*" ] && [ "$name" != "$PACKAGE_NAME" ]; then
-              continue
-            fi
-
-            matched=true
-            tag="$name@$VERSION"
-
-            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-              echo "::notice::タグ $tag がすでに存在するため $name をスキップします。"
-              continue
-            fi
-
-            list+="$dir"$'\t'"$name"$'\t'"$VERSION"$'\n'
-          done
-
-          if [ "$PACKAGE_NAME" != "*" ] && [ "$matched" = "false" ]; then
-            echo "::error::公開対象のパッケージ「$PACKAGE_NAME」が見つかりません。"
-            exit 1
-          fi
-
-          list="${list%$'\n'}"
-
-          if [ -z "$list" ]; then
-            echo "::error::公開対象のパッケージがありません。"
-            exit 1
-          fi
-
-          count=$(grep -c . <<< "$list")
-
-          {
-            echo "list<<EOF"
-            echo "$list"
-            echo "EOF"
-            echo "count=$count"
-            echo "non_private=$non_private_count"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: "バージョンを更新"
+      - name: "npm レジストリーを確認"
         if: steps.packages.outputs.count != '0'
         env:
           LIST: ${{ steps.packages.outputs.list }}
-        run: |
-          while IFS=$'\t' read -r dir name version; do
-            if [ -z "$name" ] || [ ! -f "$dir/package.json" ]; then
-              continue
-            fi
+        run: node scripts/release/check-npm.mjs
 
-            echo "$name のバージョンを $version に更新します。"
-            (
-              cd "$dir" || exit 1
-              pnpm version "$version" --no-git-tag-version --allow-same-version --no-git-checks
-            )
-          done <<< "$LIST"
+      - name: "バージョンを更新"
+        if: steps.packages.outputs.count != '0' && inputs.dry-run != true
+        env:
+          LIST: ${{ steps.packages.outputs.list }}
+        run: node scripts/release/bump-versions.mjs
 
       - name: "CHANGELOG を生成"
         id: changelog
         if: steps.packages.outputs.count != '0'
         env:
-          LIST: ${{ steps.packages.outputs.list }}
+          FIRST_TAG: ${{ steps.packages.outputs.first_tag }}
+          RELEASE_VERSION: ${{ steps.packages.outputs.version }}
           RELEASE_COUNT: ${{ steps.packages.outputs.count }}
-        run: |
-          entry_file="$RUNNER_TEMP/release-changelog.md"
-
-          release_tag=""
-          release_version=""
-
-          while IFS=$'\t' read -r _ name version; do
-            if [ -z "$name" ]; then
-              continue
-            fi
-
-            if [ -z "$release_tag" ]; then
-              release_tag="$name@$version"
-              release_version="$version"
-            fi
-          done <<< "$LIST"
-
-          if [ "$RELEASE_COUNT" -gt 1 ]; then
-            heading="v$release_version"
-          else
-            heading="$release_tag"
-          fi
-
-          previous_tag=$(git describe --tags --abbrev=0 HEAD 2>/dev/null || true)
-          body=$(node .github/scripts/generate-changelog.mjs "$GITHUB_REPOSITORY" "$release_tag" "$previous_tag")
-
-          printf '## %s\n\n%s\n' "$heading" "$body" > "$entry_file"
-
-          {
-            echo "changelog<<EOF"
-            cat "$entry_file"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: node scripts/release/make-changelog-entry.mjs
 
       - name: "CHANGELOG.md に追記"
-        if: steps.packages.outputs.count != '0'
-        run: |
-          entry_file="$RUNNER_TEMP/release-changelog.md"
-
-          if [ ! -f CHANGELOG.md ]; then
-            printf '# Changelog\n' > CHANGELOG.md
-          fi
-
-          merged=$(mktemp)
-          {
-            head -n 1 CHANGELOG.md
-            printf '\n'
-            cat "$entry_file"
-            tail -n +2 CHANGELOG.md
-          } > "$merged"
-          mv "$merged" CHANGELOG.md
+        if: steps.packages.outputs.count != '0' && inputs.dry-run != true
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: node scripts/release/append-changelog.mjs
 
       - name: "更新をコミット"
-        if: steps.packages.outputs.count != '0'
+        id: commit
+        if: steps.packages.outputs.count != '0' && inputs.dry-run != true
+        env:
+          LIST: ${{ steps.packages.outputs.list }}
+          MESSAGE: ${{ steps.packages.outputs.message }}
+          BRANCH: ${{ github.ref_name }}
+        run: node scripts/release/commit.mjs
+
+      - name: "タグを作成"
+        if: steps.packages.outputs.count != '0' && inputs.dry-run != true
         env:
           LIST: ${{ steps.packages.outputs.list }}
           RELEASE_COUNT: ${{ steps.packages.outputs.count }}
-          NON_PRIVATE_COUNT: ${{ steps.packages.outputs.non_private }}
-        run: |
-          release_tag=""
-          release_version=""
-          release_names=""
-
-          while IFS=$'\t' read -r _ name version; do
-            if [ -z "$name" ]; then
-              continue
-            fi
-
-            if [ -z "$release_tag" ]; then
-              release_tag="$name@$version"
-              release_version="$version"
-            fi
-
-            release_names+="- $name"$'\n'
-          done <<< "$LIST"
-
-          if [ "$RELEASE_COUNT" -ge 2 ]; then
-            message="release: v$release_version (x$RELEASE_COUNT)"$'\n'"${release_names%$'\n'}"
-          elif [ "$NON_PRIVATE_COUNT" -eq 1 ]; then
-            message="release: v$release_version"
-          else
-            message="release: $release_tag"
-          fi
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add --all
-          git commit -m "$message"
-          git push
-
-      - name: "タグを作成"
-        if: steps.packages.outputs.count != '0'
-        env:
-          LIST: ${{ steps.packages.outputs.list }}
-        run: |
-          while IFS=$'\t' read -r _ name version; do
-            if [ -z "$name" ]; then
-              continue
-            fi
-
-            tag="$name@$version"
-            git tag "$tag"
-            git push origin "$tag"
-          done <<< "$LIST"
+          RELEASE_TAG: ${{ steps.packages.outputs.release_tag }}
+        run: node scripts/release/create-tags.mjs
 
       - name: "Release を作成"
-        if: steps.packages.outputs.count != '0'
+        if: steps.packages.outputs.count != '0' && inputs.dry-run != true
         env:
           LIST: ${{ steps.packages.outputs.list }}
+          RELEASE_COUNT: ${{ steps.packages.outputs.count }}
+          RELEASE_TAG: ${{ steps.packages.outputs.release_tag }}
+          RELEASE_VERSION: ${{ steps.packages.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          first_tag=""
-          release_version=""
-          package_count=0
-
-          while IFS=$'\t' read -r _ name version; do
-            if [ -z "$name" ]; then
-              continue
-            fi
-
-            package_count=$((package_count + 1))
-
-            if [ -z "$first_tag" ]; then
-              first_tag="$name@$version"
-              release_version="$version"
-            fi
-          done <<< "$LIST"
-
-          if [ "$package_count" -gt 1 ]; then
-            title="$release_version"
-          else
-            title="$first_tag"
-          fi
-
-          gh release create "$first_tag" --title "$title" --notes-file "$RUNNER_TEMP/release-changelog.md"
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: node scripts/release/create-releases.mjs
 
       - name: "npm に公開"
-        if: steps.packages.outputs.count != '0'
+        if: steps.packages.outputs.count != '0' && inputs.dry-run != true
         env:
           LIST: ${{ steps.packages.outputs.list }}
-        run: |
-          while IFS=$'\t' read -r dir name version; do
-            if [ -z "$name" ]; then
-              continue
-            fi
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: node scripts/release/publish-npm.mjs
 
-            echo "$name@$version を公開します。"
-            (
-              cd "$dir" || exit 1
-              pnpm publish --access public --no-git-checks --provenance
-            )
-          done <<< "$LIST"
+      - name: "リリース結果を表示"
+        if: success() && steps.packages.outputs.count != '0' && inputs.dry-run != true
+        env:
+          LIST: ${{ steps.packages.outputs.list }}
+          RELEASE_COUNT: ${{ steps.packages.outputs.count }}
+          RELEASE_TAG: ${{ steps.packages.outputs.release_tag }}
+        run: node scripts/release/write-summary.mjs result
+
+      - name: "ドライラン結果を表示"
+        if: inputs.dry-run == true && steps.packages.outputs.count != '0'
+        env:
+          LIST: ${{ steps.packages.outputs.list }}
+          MESSAGE: ${{ steps.packages.outputs.message }}
+          CHANGELOG: ${{ steps.changelog.outputs.changelog }}
+          FIRST_TAG: ${{ steps.packages.outputs.first_tag }}
+          RELEASE_COUNT: ${{ steps.packages.outputs.count }}
+          RELEASE_TAG: ${{ steps.packages.outputs.release_tag }}
+          RELEASE_VERSION: ${{ steps.packages.outputs.version }}
+          NON_PRIVATE: ${{ steps.packages.outputs.non_private }}
+        run: node scripts/release/write-summary.mjs dry-run
+
+      - name: "失敗時に npm 公開を取り消し"
+        if: failure() || cancelled()
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: node scripts/release/rollback-npm.mjs
 
       - name: "失敗時にタグと Release を削除"
-        if: failure()
+        if: failure() || cancelled()
         env:
           LIST: ${{ steps.packages.outputs.list }}
+          RELEASE_COUNT: ${{ steps.packages.outputs.count }}
+          RELEASE_TAG: ${{ steps.packages.outputs.release_tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          while IFS=$'\t' read -r _ name version; do
-            if [ -z "$name" ]; then
-              continue
-            fi
+        run: node scripts/release/rollback-tags.mjs
 
-            tag="$name@$version"
-            echo "$tag を削除します。"
-
-            gh release delete "$tag" --yes --cleanup-tag || true
-            git push origin ":refs/tags/$tag" || true
-          done <<< "$LIST"
+      - name: "失敗時に release コミットを取り消し"
+        if: (failure() || cancelled()) && steps.commit.outputs.committed == 'true'
+        env:
+          COMMIT_SHA: ${{ steps.commit.outputs.sha }}
+          COMMIT_BRANCH: ${{ steps.commit.outputs.branch }}
+        run: node scripts/release/rollback-commit.mjs
 
       - name: "pnpm ログをアップロード"
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: pnpm-logs-publish
-          path: /home/runner/.pnpm-debug.log
+          path: |
+            /home/runner/.pnpm-debug.log
+            ~/.pnpm-debug.log
+            **/pnpm-debug.log
           if-no-files-found: ignore
           retention-days: 3

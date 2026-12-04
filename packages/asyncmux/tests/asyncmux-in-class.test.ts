@@ -1,23 +1,17 @@
-import { describe, test } from "vitest";
+import { test, describe } from "vite-plus/test";
 
+import { createAsyncContextStorage } from "../src/_async-context.js";
 import asyncmux from "../src/asyncmux-in-class.js";
-import { DecoratorSupportError, ReentrantLockError } from "../src/errors.js";
+import { ReentrantLockError, DecoratorSupportError } from "../src/errors.js";
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const sleep = (ms: number): Promise<void> =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
-/**
- * process.getBuiltinModule 経由で node:async_hooks を利用できるかを判定します。
- * AsyncLocalStorage ベースの再入検出に依存するテストの実行可否の判定に使用します。
- */
-const supportsAsyncContext = (() => {
-  try {
-    const proc = (globalThis as { process?: { getBuiltinModule?(id: string): unknown } }).process;
+const invalidMethod = async (): Promise<void> => {};
 
-    return !!proc?.getBuiltinModule?.("node:async_hooks");
-  } catch {
-    return false;
-  }
-})();
+const supportsAsyncContext = createAsyncContextStorage() !== undefined;
 
 describe("基本的なロック取得と解放", () => {
   test("単一の書き込みロックを要求したとき、取得に成功する", async ({ expect }) => {
@@ -29,7 +23,6 @@ describe("基本的なロック取得と解放", () => {
 
     // 検証
     expect(lock.released).toBe(false);
-    // oxlint-disable-next-line typescript/unbound-method
     expect(lock.release).toBeTypeOf("function");
 
     lock.release();
@@ -62,14 +55,13 @@ describe("並行実行制御", () => {
 
       return lock;
     });
-
-    // 検証
-    // 短時間待機して解決されていないことを確認する。
     await sleep(50);
-    expect(isReadResolved).toBe(false);
-
+    const resolvedBeforeRelease = isReadResolved;
     writeLock.release();
     const readLock = await readLockPromise;
+
+    // 検証
+    expect(resolvedBeforeRelease).toBe(false);
     expect(isReadResolved).toBe(true);
     readLock.release();
   });
@@ -105,13 +97,13 @@ describe("並行実行制御", () => {
 
       return lock;
     });
-
-    // 検証
     await sleep(50);
-    expect(isWriteResolved).toBe(false);
-
+    const resolvedBeforeRelease = isWriteResolved;
     readLock.release();
     const writeLock = await writeLockPromise;
+
+    // 検証
+    expect(resolvedBeforeRelease).toBe(false);
     expect(isWriteResolved).toBe(true);
     writeLock.release();
   });
@@ -120,7 +112,6 @@ describe("並行実行制御", () => {
     // 準備
     const target = {};
     const executionOrder: string[] = [];
-
     const initialLock = await asyncmux(target);
 
     // 実行
@@ -132,7 +123,6 @@ describe("並行実行制御", () => {
       executionOrder.push("W2");
       lock.release();
     });
-
     initialLock.release();
     await Promise.all([readRequest, writeRequest]);
 
@@ -148,8 +138,11 @@ describe("中断処理", () => {
     const controller = new AbortController();
     controller.abort("Already aborted");
 
-    // 実行と検証
-    await expect(asyncmux(target, controller.signal)).rejects.toBe("Already aborted");
+    // 実行
+    const promise = asyncmux(target, controller.signal);
+
+    // 検証
+    await expect(promise).rejects.toBe("Already aborted");
   });
 
   test("待機中に中断されたとき、キューから削除され拒否される", async ({ expect }) => {
@@ -165,7 +158,6 @@ describe("中断処理", () => {
     // 検証
     await expect(pendingLockPromise).rejects.toBe("Timeout");
 
-    // 後続のロックが正しく取得できる (キューが壊れていない) ことを確認する。
     initialLock.release();
     const nextLock = await asyncmux(target);
     expect(nextLock.released).toBe(false);
@@ -177,9 +169,10 @@ describe("デコレーター機能", () => {
   test("メソッドにデコレーターを付与したとき、排他制御が行われる", async ({ expect }) => {
     // 準備
     class TestService {
-      count = 0;
+      public count = 0;
+
       @asyncmux
-      async heavyTask() {
+      public async heavyTask(): Promise<void> {
         const current = this.count;
         await sleep(50);
         this.count = current + 1;
@@ -188,11 +181,9 @@ describe("デコレーター機能", () => {
     const service = new TestService();
 
     // 実行
-    // 同時に 2 回実行する。
     await Promise.all([service.heavyTask(), service.heavyTask()]);
 
     // 検証
-    // 排他制御されていれば 2 になり、されていなければ競合して 1 になる。
     expect(service.count).toBe(2);
   });
 
@@ -203,7 +194,7 @@ describe("デコレーター機能", () => {
 
     class TestService {
       @asyncmux.readonly
-      async sharedTask() {
+      public async sharedTask(): Promise<void> {
         activeCount++;
         maxActiveCount = Math.max(maxActiveCount, activeCount);
         await sleep(50);
@@ -223,10 +214,15 @@ describe("デコレーター機能", () => {
     expect,
   }) => {
     // 準備
-    // ステージ 3 のデコレーターは context オブジェクトを受け取るため、無効な引数で呼び出す。
+    const invalidContext = "invalid_context";
 
-    // 実行と検証
-    expect(() => (asyncmux as any)(() => {}, "invalid_context")).toThrow(DecoratorSupportError);
+    // 実行
+    const act = (): void => {
+      asyncmux(invalidMethod, invalidContext);
+    };
+
+    // 検証
+    expect(act).toThrow(DecoratorSupportError);
   });
 });
 
@@ -235,16 +231,19 @@ describe("境界値・異常系", () => {
     // 準備
     class ErrorService {
       @asyncmux
-      async failTask() {
+      public async failTask(): Promise<void> {
+        await Promise.resolve();
         throw new Error("Failure");
       }
     }
     const service = new ErrorService();
 
-    // 実行と検証
-    await expect(service.failTask()).rejects.toThrow("Failure");
+    // 実行
+    const failed = service.failTask();
 
-    // ロックが解放されていれば、次の呼び出しが即座に成功する。
+    // 検証
+    await expect(failed).rejects.toThrow("Failure");
+
     const nextLock = await asyncmux(service);
     expect(nextLock.released).toBe(false);
     nextLock.release();
@@ -260,7 +259,6 @@ describe("境界値・異常系", () => {
     const lockB = await asyncmux(objB);
 
     // 検証
-    // objA がロックされていても、objB のロックは即座に取得できる。
     expect(lockB.released).toBe(false);
 
     lockA.release();
@@ -274,18 +272,16 @@ describe("境界値・異常系", () => {
     const count = 100;
 
     // 実行
-    const tasks = Array.from({ length: count }).map((_, i) => {
-      return (async () => {
+    const tasks = Array.from({ length: count }).map((_, i) =>
+      (async () => {
         const lock = await asyncmux(target);
         results.push(i);
         lock.release();
-      })();
-    });
-
+      })(),
+    );
     await Promise.all(tasks);
 
     // 検証
-    // 重複がなくすべて実行されていることを確認する。
     expect(results).toHaveLength(count);
     expect(new Set(results).size).toBe(count);
   });
@@ -298,17 +294,20 @@ describe("再入の検出", () => {
     // 準備
     class TestService {
       @asyncmux
-      async outer() {
-        await this.inner();
-      }
+      public async inner(): Promise<void> {}
 
       @asyncmux
-      async inner() {}
+      public async outer(): Promise<void> {
+        await this.inner();
+      }
     }
     const service = new TestService();
 
-    // 実行と検証
-    await expect(service.outer()).rejects.toThrow(ReentrantLockError);
+    // 実行
+    const promise = service.outer();
+
+    // 検証
+    await expect(promise).rejects.toThrow(ReentrantLockError);
   });
 
   test("書き込みロック保持中に読み取りロックを要求したとき、ReentrantLockError が投げられる", async ({
@@ -316,18 +315,21 @@ describe("再入の検出", () => {
   }) => {
     // 準備
     class TestService {
+      @asyncmux.readonly
+      public async inner(): Promise<void> {}
+
       @asyncmux
-      async outer() {
+      public async outer(): Promise<void> {
         await this.inner();
       }
-
-      @asyncmux.readonly
-      async inner() {}
     }
     const service = new TestService();
 
-    // 実行と検証
-    await expect(service.outer()).rejects.toThrow(ReentrantLockError);
+    // 実行
+    const promise = service.outer();
+
+    // 検証
+    await expect(promise).rejects.toThrow(ReentrantLockError);
   });
 
   test("読み取りロック保持中に書き込みロックを要求したとき、ReentrantLockError が投げられる", async ({
@@ -335,18 +337,21 @@ describe("再入の検出", () => {
   }) => {
     // 準備
     class TestService {
+      @asyncmux
+      public async inner(): Promise<void> {}
+
       @asyncmux.readonly
-      async outer() {
+      public async outer(): Promise<void> {
         await this.inner();
       }
-
-      @asyncmux
-      async inner() {}
     }
     const service = new TestService();
 
-    // 実行と検証
-    await expect(service.outer()).rejects.toThrow(ReentrantLockError);
+    // 実行
+    const promise = service.outer();
+
+    // 検証
+    await expect(promise).rejects.toThrow(ReentrantLockError);
   });
 
   test("読み取りロック同士の再入は共有ロックとして許可される", async ({ expect }) => {
@@ -354,15 +359,15 @@ describe("再入の検出", () => {
     const logs: string[] = [];
     class TestService {
       @asyncmux.readonly
-      async outer() {
-        await Promise.all([this.inner(100, "A"), this.inner(50, "B")]);
-        logs.push("outer done");
+      public async inner(ms: number, id: string): Promise<void> {
+        await sleep(ms);
+        logs.push(`inner ${id}`);
       }
 
       @asyncmux.readonly
-      async inner(ms: number, id: string) {
-        await sleep(ms);
-        logs.push(`inner ${id}`);
+      public async outer(): Promise<void> {
+        await Promise.all([this.inner(100, "A"), this.inner(50, "B")]);
+        logs.push("outer done");
       }
     }
     const service = new TestService();
@@ -378,33 +383,39 @@ describe("再入の検出", () => {
     // 準備
     class TestService {
       @asyncmux
-      async outer() {
+      public async outer(): Promise<void> {
         using _lock = await asyncmux(this);
       }
     }
     const service = new TestService();
 
-    // 実行と検証
-    await expect(service.outer()).rejects.toThrow(ReentrantLockError);
+    // 実行
+    const promise = service.outer();
+
+    // 検証
+    await expect(promise).rejects.toThrow(ReentrantLockError);
   });
 
   test.skipIf(!supportsAsyncContext)("await をまたいだ再入も検出される", async ({ expect }) => {
     // 準備
     class TestService {
       @asyncmux
-      async outer() {
+      public async inner(): Promise<void> {}
+
+      @asyncmux
+      public async outer(): Promise<void> {
         await sleep(20);
 
         await this.inner();
       }
-
-      @asyncmux
-      async inner() {}
     }
     const service = new TestService();
 
-    // 実行と検証
-    await expect(service.outer()).rejects.toThrow(ReentrantLockError);
+    // 実行
+    const promise = service.outer();
+
+    // 検証
+    await expect(promise).rejects.toThrow(ReentrantLockError);
   });
 
   test.skipIf(!supportsAsyncContext)(
@@ -413,14 +424,14 @@ describe("再入の検出", () => {
       // 準備
       class A {
         @asyncmux
-        async m(b: B) {
+        public async m(b: B): Promise<void> {
           await b.m(this);
         }
       }
       class B {
         @asyncmux
-        async m(a: A) {
-          await a.m(b2); // A のロック保持中に A への再入になるため循環待ちになる
+        public async m(a: A): Promise<void> {
+          await a.m(b2);
         }
       }
       const b2 = new B();
@@ -428,7 +439,7 @@ describe("再入の検出", () => {
       // 実行
       const error = await new A().m(new B()).then(
         () => null,
-        (e) => e,
+        (error_: unknown) => error_,
       );
 
       // 検証
@@ -442,7 +453,7 @@ describe("再入と通常の競合の区別", () => {
     // 準備
     class TestService {
       @asyncmux
-      async w(ms: number) {
+      public async w(ms: number): Promise<number> {
         await sleep(ms);
 
         return ms;
@@ -454,7 +465,79 @@ describe("再入と通常の競合の区別", () => {
     const results = await Promise.all([service.w(50), service.w(0), service.w(10)]);
 
     // 検証
-    // すべての呼び出しがエラーにならず完了し、直列に実行されている。
     expect(results).toStrictEqual([50, 0, 10]);
+  });
+});
+
+describe("デバッグログ出力と待機キューのエッジケース", () => {
+  test("デバッグログ有効時に書き込み・読み取り・ブロック・中断・再入が動作する", async ({
+    expect,
+  }) => {
+    // 準備
+    const { resetSync, configureSync } = await import("@logtape/logtape");
+    const records: unknown[] = [];
+    configureSync({
+      sinks: {
+        memory: (record) => {
+          records.push(record);
+        },
+      },
+      loggers: [
+        {
+          sinks: ["memory"],
+          category: ["asyncmux"],
+          lowestLevel: "debug",
+        },
+      ],
+    });
+
+    try {
+      const target = {};
+      const aborted = new AbortController();
+      aborted.abort("pre");
+
+      // 実行
+      await expect(asyncmux(target, aborted.signal)).rejects.toBe("pre");
+
+      const w1 = await asyncmux(target);
+      const cancelAc = new AbortController();
+      const rCancelled = asyncmux.readonly(target, cancelAc.signal);
+      const rWait = asyncmux.readonly(target);
+      const wWait = asyncmux(target);
+
+      cancelAc.abort("mid");
+      await expect(rCancelled).rejects.toBe("mid");
+
+      w1.release();
+      const rLock = await rWait;
+      rLock.release();
+      const w2 = await wWait;
+      w2.release();
+
+      // 検証
+      expect(records.length).toBeGreaterThan(0);
+    } finally {
+      resetSync();
+    }
+  });
+
+  test("AbortSignal 付きで取得したロックは取得後に中断しても影響しない", async ({ expect }) => {
+    // 準備
+    const target = {};
+    const ac = new AbortController();
+
+    // 実行
+    const wLock = await asyncmux(target, ac.signal);
+    ac.abort("after");
+    wLock.release();
+
+    const rAc = new AbortController();
+    const rLock = await asyncmux.readonly(target, rAc.signal);
+    rAc.abort("after-read");
+    rLock.release();
+
+    // 検証
+    expect(wLock.released).toBe(true);
+    expect(rLock.released).toBe(true);
   });
 });
