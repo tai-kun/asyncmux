@@ -3,11 +3,11 @@
   "include": ["./global.d.ts", "../src/**/*"],
   "compilerOptions": {
     "types": ["node"],
-    "lib": ["DOM", "ESNext"],
+    "lib": ["DOM", "ES2020"],
     "noEmit": true,
     "target": "es2020",
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
     "erasableSyntaxOnly": true
   }
 }

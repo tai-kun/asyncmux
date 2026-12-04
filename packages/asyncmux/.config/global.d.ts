@@ -1,11 +1,7 @@
-declare const __DEBUG__: boolean;
-declare const __CLIENT__: boolean;
-declare const __SERVER__: boolean;
+// oxlint-disable typescript/no-explicit-any
+export {};
 
-// `Array.isArray` の型絞り込み機能を強化します。
-// @ts-ignore
-// oxlint-disable
-declare module globalThis {
+declare global {
   interface ArrayConstructor {
     isArray(arg: readonly any[] | any): arg is readonly any[];
   }

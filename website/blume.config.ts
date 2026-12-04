@@ -1,21 +1,37 @@
+import { typeTableDetailsIds, routeByBrowserLanguage } from "@tai-kun/blume-integrations";
 import { defineConfig } from "blume";
+import { filesystem, githubReleases } from "blume/sources";
+
+const PROJECT_NAME = "asyncmux";
+const GITHUB_REPO = "asyncmux";
+const GITHUB_OWNER = "tai-kun";
 
 export default defineConfig({
-  content: {
-    root: "content",
+  integrations: [typeTableDetailsIds(), routeByBrowserLanguage()],
+
+  title: PROJECT_NAME,
+  description: `Documentation for ${PROJECT_NAME}`,
+
+  github: {
+    repo: GITHUB_REPO,
+    owner: GITHUB_OWNER,
   },
 
-  title: "asyncmux",
-  description: "Documentation for asyncmux",
+  content: {
+    sources: [
+      filesystem(),
+      githubReleases({
+        repo: GITHUB_REPO,
+        owner: GITHUB_OWNER,
+        prefix: "changelog",
+      }),
+    ],
+  },
   deployment: {
-    site: "https://tai-kun.github.io",
-    base: "/asyncmux",
+    base: `/${GITHUB_REPO}`,
+    site: `https://${GITHUB_OWNER}.github.io`,
   },
-  navigation: {
-    repo: "https://github.com/tai-kun/asyncmux",
-  },
-  // 空のロケールを設定し、それをデフォルト値にしないと、トップレベルのページが無いコンテンツのルーティングができません。
-  // 空のロケールの選択肢は theme.css で消しています。
+
   i18n: {
     locales: [
       {
@@ -26,21 +42,26 @@ export default defineConfig({
         code: "en",
         label: "English",
       },
+    ],
+    defaultLocale: "ja",
+  },
+  navigation: {
+    repo: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`,
+    tabs: [
       {
-        code: " ",
-        label: "",
+        path: "/",
+        label: {
+          en: "Documents",
+          ja: "ドキュメント",
+        },
+      },
+      {
+        path: "/changelog",
+        label: {
+          en: "Changelog",
+          ja: "変更履歴",
+        },
       },
     ],
-    defaultLocale: " ",
   },
-  // versions: {
-  //   current: {
-  //     label: "Latest",
-  //   },
-  //   archived: [
-  //     {
-  //       id: "v0",
-  //     },
-  //   ],
-  // },
 });
