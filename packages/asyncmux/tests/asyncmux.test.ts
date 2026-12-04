@@ -1,5 +1,6 @@
 import { test, describe, beforeEach } from "vite-plus/test";
 
+import { createAsyncContextStorage } from "../src/_async-context.js";
 import Asyncmux from "../src/asyncmux.js";
 import { ReentrantLockError } from "../src/errors.js";
 
@@ -355,10 +356,12 @@ describe("エッジケースとデバッグログ出力", () => {
     });
 
     try {
-      const reentrantMux = new Asyncmux({ preventReentrancy: true });
-      const heldForReentrant = await reentrantMux.lock("re");
-      expect(() => reentrantMux.lock("re")).toThrow(ReentrantLockError);
-      heldForReentrant.release();
+      if (createAsyncContextStorage() !== undefined) {
+        const reentrantMux = new Asyncmux({ preventReentrancy: true });
+        const heldForReentrant = await reentrantMux.lock("re");
+        expect(() => reentrantMux.lock("re")).toThrow(ReentrantLockError);
+        heldForReentrant.release();
+      }
 
       const mux = new Asyncmux();
       const abortedController = new AbortController();
