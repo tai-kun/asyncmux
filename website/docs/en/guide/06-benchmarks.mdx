@@ -16,7 +16,7 @@ description: The benchmark environment and results for asyncmux. Throughput per 
 Measurements used `packages/asyncmux/benchmarks/asyncmux.bench.ts`, run with the following command.
 
 ```sh
-npx vitest bench --config ./.config/vitest.bench.ts --run
+pnpm exec vp test bench --config ./.config/vite.bench.config.ts --run
 ```
 
 :::note
@@ -82,5 +82,5 @@ The table lists the median `hz` (runs per second) of 3 measurements. "Lock acqui
 Benchmarks are defined in `packages/asyncmux/benchmarks/asyncmux.bench.ts`. To measure on your own machine, run the following command in `packages/asyncmux`.
 
 ```sh
-npx vitest bench --config ./.config/vitest.bench.ts --run
+pnpm exec vp test bench --config ./.config/vite.bench.config.ts --run
 ```

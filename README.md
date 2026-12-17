@@ -2,7 +2,7 @@
 
 [ドキュメント](https://tai-kun.github.io/asyncmux/)
 
-TypeScript パッケージを公開するための pnpm モノレポです。
+非同期処理の相互排他を制御するための TypeScript ライブラリーと、そのドキュメントを管理する pnpm モノレポです。
 
 ## セットアップ
 
@@ -15,7 +15,7 @@ pnpm exec skills experimental_install
 pnpm exec playwright install --with-deps
 ```
 
-Node.js は 22.23.5 以上の 22 系、24.22.3 以上の 24 系、26.13.1 以上の 26 系、または 27 系以上が必要です（24 系を推奨）。
+Node.js は 22.24.0 以上の 22 系、24.24.0 以上の 24 系、26.15.0 以上の 26 系、または 27 系以上が必要です（24 系を推奨）。
 
 ## 開発
 
@@ -28,7 +28,10 @@ mise build            # 全パッケージのビルド
 mise web              # ドキュメントの開発サーバーを起動
 ```
 
-- カバレッジを取得する場合は、対象パッケージで `mise run test:coverage` を実行します。
+- パッケージ単位の検証は `packages/asyncmux` で `mise test` を実行します。
+- カバレッジを取得する場合は、`packages/asyncmux` で `mise run test:coverage` を実行します。Node.js 向けレポートは `packages/asyncmux/coverage/node`、ブラウザー向けレポートは `packages/asyncmux/coverage/browser` に出力されます。
+- ベンチマークを実行する場合は、`packages/asyncmux` で `pnpm exec vp test bench --config ./.config/vite.bench.config.ts --run` を実行します。
+- パッケージの公開前検証（`publint` と `attw`）はビルド後に `node scripts/ci/verify-packages.mjs packages/asyncmux` で実行できます。
 
 ## リリース
 

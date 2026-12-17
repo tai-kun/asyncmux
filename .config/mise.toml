@@ -1,15 +1,15 @@
 [settings]
-minimum_release_age = "3d"
+minimum_release_age = "7d"
 
 [tools]
-actionlint = "1"
-gitleaks = "8"
-jq = "1"
-node = "24.23.0"
-osv-scanner = "2"
-pnpm = "12"
-shellcheck = "0"
-zizmor = "1"
+actionlint = "1.7.12"
+gitleaks = "8.30.1"
+jq = "1.8.2"
+node = "24.24.0"
+osv-scanner = "2.7.1"
+pnpm = "12.29.0"
+shellcheck = "0.12.0"
+zizmor = "1.33.1"
 
 [tasks.build]
 description = "全パッケージをビルドします。"
@@ -33,7 +33,7 @@ description = "スクリプトのテストを実行します。"
 run = "set -- scripts/tests/*.test.mjs; [ -e \"$1\" ] || exit 0; node --test \"$@\""
 
 [tasks."test:check"]
-description = "ルートのフォーマット・lint・型チェック・スクリプトテスト・ワークフロー検証・シークレット検査・ライセンス監査・workspace 定義を検証します。"
+description = "ルートのフォーマット・lint・型チェック・スクリプトテスト・ワークフロー検証・シークレット検査・ライセンス監査・workspace 定義・スキルを検証します。"
 run = [
   "pnpm exec vp check",
   "pnpm exec tsc -b",
@@ -47,6 +47,7 @@ run = [
   "node scripts/check-vitest-consistency.mjs",
   "node scripts/sort-workspaces.mjs",
   "node scripts/check-workspaces.mjs",
+  "node scripts/check-skills.mjs",
 ]
 
 [tasks.check]
@@ -72,10 +73,9 @@ run = [
   "node scripts/update-node-version.mjs --fix",
   "mise install",
   "mise upgrade",
-  "pnpm exec ncu --target minor -u --cooldown 3 --workspaces",
+  "pnpm exec ncu --target minor -u --cooldown 7 --workspaces",
   "pnpm update --include-github-actions",
   "pnpm install",
-  # ncu は @vitest/* だけを先行して上げられる一方、vite-plus は同梱する vitest の版を固定しているため、揃わないままではカバレッジ取得が起動しません。インストール済みの vite-plus を基準に引き戻し、2 回目の install でロックファイルへ反映します。
   "node scripts/check-vitest-consistency.mjs --fix",
   "pnpm install",
   "node scripts/update-playwright-image.mjs --fix",
