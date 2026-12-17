@@ -38,10 +38,11 @@ const SECTIONS = [
   },
 ];
 
-const RELEASE_PATTERN = /^release(?:\([^)]*\))?!?:\s*/i;
-const EMPTY_PATTERN = /^[\s.]*$/;
-const CONVENTIONAL_PATTERN = /^([a-zA-Z]+)(?:\(([^)]*)\))?!?:\s*(.+)$/;
-const BARE_TYPE_PATTERN = /^(feat|fix|perf|refactor|docs|test|build|ci|style|chore|revert)$/i;
+const RELEASE_PATTERN = /^release(?:\([^)]*\))?!?:\s*/iu;
+const EMPTY_PATTERN = /^[\s.]*$/u;
+const CONVENTIONAL_PATTERN =
+  /^(?<type>[a-zA-Z]+)(?:\((?<scope>[^)]*)\))?!?:\s*(?<description>.+)$/u;
+const BARE_TYPE_PATTERN = /^(?:feat|fix|perf|refactor|docs|test|build|ci|style|chore|revert)$/iu;
 
 const range = previousTag === "" ? target : `${previousTag}..${target}`;
 const log = execFileSync("git", ["log", "--no-merges", "--format=%H%x1f%s", range], {
@@ -55,21 +56,22 @@ for (const line of log.split("\n")) {
     continue;
   }
 
-  const [hash, subject] = line.split("\u001f");
+  const [hash, subject] = line.split("\u001F");
 
   if (EMPTY_PATTERN.test(subject) || RELEASE_PATTERN.test(subject)) {
     continue;
   }
 
   const match = CONVENTIONAL_PATTERN.exec(subject);
-  const type = (match?.[1] ?? (BARE_TYPE_PATTERN.test(subject) ? subject : "")).toLowerCase();
-  const scope = match?.[2];
-  const description = match?.[3] ?? subject;
+  const type = (
+    match?.groups?.type ?? (BARE_TYPE_PATTERN.test(subject) ? subject : "")
+  ).toLowerCase();
+  const scope = match?.groups?.scope;
+  const description = match?.groups?.description ?? subject;
   const section = SECTIONS.find(({ types }) => types.includes(type)) ?? SECTIONS.at(-1);
   const shortHash = hash.slice(0, 7);
   const link = `https://github.com/${repository}/commit/${hash}`;
   const prefix = scope === undefined ? "" : `**${scope}:** `;
-
   groups.get(section.title).push(`- ${prefix}${description} ([${shortHash}](${link}))`);
 }
 
@@ -89,7 +91,6 @@ const compareURL =
   previousTag === ""
     ? `https://github.com/${repository}/commits/${currentTag}`
     : `https://github.com/${repository}/compare/${previousTag}...${currentTag}`;
-
 blocks.push(`**Full Changelog**: ${compareURL}`);
 
 process.stdout.write(blocks.join("\n\n"));

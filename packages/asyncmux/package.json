@@ -2,10 +2,10 @@
   "name": "asyncmux",
   "version": "0.0.12",
   "description": "A utility for mutual exclusion using asynchronous processing",
-  "homepage": "https://tai-kun.github.io/asyncmux",
+  "homepage": "https://tai-kun.github.io/asyncmux/",
   "license": "MIT",
   "repository": {
-    "url": "https://github.com/tai-kun/asyncmux",
+    "url": "git+https://github.com/tai-kun/asyncmux.git",
     "directory": "packages/asyncmux"
   },
   "files": [
@@ -27,12 +27,11 @@
     "build": "vp -C .config pack"
   },
   "dependencies": {
-    "@tai-kun/is-promise-like": "0.0.5",
-    "i18n-error-base": "0.0.7",
-    "try-capture-stack-trace": "0.0.3"
+    "i18n-error-base": "0.0.7"
   },
   "devDependencies": {
     "@babel/plugin-proposal-decorators": "8.0.2",
+    "@logtape/logtape": "2.0.2",
     "@rolldown/plugin-babel": "0.2.4",
     "@vitest/browser-playwright": "catalog:",
     "@vitest/coverage-istanbul": "catalog:",

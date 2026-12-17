@@ -2,11 +2,15 @@ name: "Pages"
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - "website/**"
-  workflow_dispatch:
+    branches-ignore:
+      - "**"
+  # ドキュメントを公開する場合は上記を削除し、下記をアンコメントします。
+  # push:
+  #   branches:
+  #     - main
+  #   paths:
+  #     - "website/**"
+  # workflow_dispatch:
 
 defaults:
   run:
@@ -25,12 +29,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: "チェックアウト"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
       - name: "mise をセットアップ"
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+
+      - name: "pnpm のストアパスを取得"
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: "pnpm のキャッシュを復元"
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
 
       - name: "依存関係をインストール"
         run: pnpm install --frozen-lockfile

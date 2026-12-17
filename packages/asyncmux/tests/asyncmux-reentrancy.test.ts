@@ -1,27 +1,15 @@
 import { test, describe } from "vite-plus/test";
 
+import { createAsyncContextStorage } from "../src/_async-context.js";
 import Asyncmux from "../src/asyncmux.js";
 import { ReentrantLockError } from "../src/errors.js";
 
-const sleep = (ms: number) =>
+const sleep = (ms: number): Promise<void> =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
   });
 
-/**
- * process.getBuiltinModule 経由で node:async_hooks を利用できるかを判定します。
- * AsyncLocalStorage ベースの再入検出に依存するテストの実行可否の判定に使用します。
- */
-const supportsAsyncContext = (() => {
-  try {
-    const proc = (globalThis as { process?: { getBuiltinModule?(id: string): object | undefined } })
-      .process;
-
-    return !!proc?.getBuiltinModule?.("node:async_hooks");
-  } catch {
-    return false;
-  }
-})();
+const supportsAsyncContext = createAsyncContextStorage() !== undefined;
 
 describe("再入の検出", () => {
   test.skipIf(!supportsAsyncContext)(

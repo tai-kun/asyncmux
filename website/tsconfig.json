@@ -1,6 +1,6 @@
 {
   "extends": ["@tsconfig/node24", "@tsconfig/strictest"],
-  "include": ["blume.config.ts", "pages/**/*", "content/**/*.ts"],
+  "include": ["blume.config.ts", "docs/**/*.ts", "docs/**/*.tsx"],
   "exclude": [".blume", ".history", "dist", "node_modules"],
   "compilerOptions": {
     "types": ["node"],

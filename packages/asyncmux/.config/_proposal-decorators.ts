@@ -1,10 +1,9 @@
-// Vite 8 が使用する oxc がデコレーターをサポートするまでの一時的な処置です。
+// Vite 8 が使用する Oxc が Stage 3 デコレーターをサポートするまでの一時的な処置です。
 // https://github.com/vitejs/vite/discussions/21891
-
 import babel, { defineRolldownBabelPreset } from "@rolldown/plugin-babel";
 
 interface DecoratorPresetOptions {
-  readonly version: string;
+  version: "2023-11";
 }
 
 function decoratorPreset(options: DecoratorPresetOptions) {

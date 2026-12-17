@@ -1,7 +1,10 @@
 {
   "folders": [
     { "name": ".", "path": "." },
-    { "name": "asyncmux", "path": "packages/asyncmux" },
+    {
+      "name": "asyncmux",
+      "path": "packages/asyncmux",
+    },
     { "name": "website", "path": "website" },
   ],
   "settings": {

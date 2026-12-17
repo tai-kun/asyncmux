@@ -10,6 +10,10 @@ export default defineConfig(
       benchmark: {
         include: ["benchmarks/**/*.bench.ts"],
       },
+      reporters: ["default", "json"],
+      outputFile: {
+        json: "./benchmarks/results.json",
+      },
     },
     plugins: [proposalDecorators()],
   }),

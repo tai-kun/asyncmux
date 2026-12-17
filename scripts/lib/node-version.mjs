@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
-import { ROOT } from "./project-paths.mjs";
-
+const ROOT = resolve(import.meta.dirname, "../..");
 const DEFAULT_NODE_RANGE = "^22.23.5 || ^24.22.3 || ^26.13.1 || >=27.0.0";
 const DEFAULT_RECOMMENDED_MAJOR = 24;
 
@@ -125,37 +124,33 @@ function formatSupportedNodeSummary(range, recommendedMajor = DEFAULT_RECOMMENDE
 }
 
 function readRootNodeRange(root = ROOT) {
-  let range;
-
   try {
     const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-    const candidate = pkg?.engines?.node;
+    const range = pkg?.engines?.node;
 
-    if (typeof candidate === "string" && parseNodeRange(candidate).length > 0) {
-      range = candidate;
+    if (typeof range === "string" && parseNodeRange(range).length > 0) {
+      return range;
     }
   } catch {
-    return DEFAULT_NODE_RANGE;
+    // 読み取れない場合は既定範囲にフォールバックする
   }
 
-  return range ?? DEFAULT_NODE_RANGE;
+  return DEFAULT_NODE_RANGE;
 }
 
 function readRecommendedNodeMajor(root = ROOT) {
-  let major;
-
   try {
     const content = readFileSync(join(root, ".config", "mise.toml"), "utf8");
     const match = /^\s*node\s*=\s*"(?<major>\d+)(?:\.\d+\.\d+)?"/mu.exec(content);
 
     if (match?.groups?.major !== undefined) {
-      major = Number(match.groups.major);
+      return Number(match.groups.major);
     }
   } catch {
-    return DEFAULT_RECOMMENDED_MAJOR;
+    // 読み取れない場合は既定メジャー版にフォールバックする
   }
 
-  return major ?? DEFAULT_RECOMMENDED_MAJOR;
+  return DEFAULT_RECOMMENDED_MAJOR;
 }
 
 const SUPPORTED_NODE_RANGE = readRootNodeRange();

@@ -1,7 +1,6 @@
 import { mergeConfig, defineConfig } from "vite-plus";
 
 import { browserTestConfig } from "../../../.config/vite.pkg.configs.ts";
-import isDebugMode from "./_is-debug-mode.js";
 import proposalDecorators from "./_proposal-decorators.js";
 
 export default defineConfig(
@@ -10,16 +9,11 @@ export default defineConfig(
       exclude: ["tests/**/*.server.test.ts"],
       include: ["tests/**/*.test.ts"],
       coverage: {
-        exclude: ["src/index.ts"],
+        // node:async_hooks の AsyncLocalStorage に依存する内部モジュールはブラウザーで動作しないため、Node.js テスト側でカバレッジを検証します。
+        exclude: ["src/index.ts", "src/_async-context.ts", "src/_reentrancy.ts"],
         include: ["src/**/*.ts"],
         reportsDirectory: "./coverage/browser",
       },
-      setupFiles: [".config/_debugging.ts"],
-    },
-    define: {
-      __DEBUG__: `${isDebugMode}`,
-      __CLIENT__: "true",
-      __SERVER__: "false",
     },
     plugins: [proposalDecorators()],
   }),

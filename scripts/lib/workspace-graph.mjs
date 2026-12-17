@@ -145,8 +145,10 @@ function readWorkspaceEntries(root) {
 }
 
 /**
- * @param {unknown} packageData
- * @returns {{ name: string, spec: unknown }[]}
+ * package.json の全依存セクションを、出現順の `{ name, spec }` 一覧に展開します。
+ * 同じ名前が複数セクションにあっても、それぞれ別の要素として返します。
+ * @param {unknown} packageData package.json を解析した値です。
+ * @returns {{ name: string, spec: unknown }[]} 依存パッケージ名と依存範囲の一覧です。
  */
 function listDependencyEntries(packageData) {
   if (typeof packageData !== "object" || packageData === null || Array.isArray(packageData)) {

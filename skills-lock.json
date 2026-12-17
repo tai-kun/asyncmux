@@ -1,41 +1,54 @@
 {
-  "version": 1,
+  "version": 2,
   "skills": {
     "blume-docs": {
       "source": "tai-kun/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/blume-docs/SKILL.md",
-      "computedHash": "5761688b0c6e107b577d067f458f855252c66d109716263cba7456369ff79bcf"
-    },
-    "defensive-git": {
-      "source": "tai-kun/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/defensive-git/SKILL.md",
-      "computedHash": "408b6071667bdd8b5511cf3a5829444e6e6759886619b5060c1afec24557c704"
+      "computedHash": "a8a15df6dcf2503b285a3025c89affd2baa8e6de14952bad0bcc19d2e2dfdf91",
+      "commit": "ba51fdcc469d6cb51b29c874c67ed612e4162449"
     },
     "japanese": {
       "source": "tai-kun/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/japanese/SKILL.md",
-      "computedHash": "6b01a63f4a00a3ace274ebd13ec703fde427152bf280e1444905ca893cc22fd0"
+      "computedHash": "1ab8443641e416dfc092a14a300a0afac3d9c47de2ecb4187c29b2c664420bc7",
+      "commit": "ba51fdcc469d6cb51b29c874c67ed612e4162449"
     },
-    "jsdoc": {
+    "pc-safety-guard": {
       "source": "tai-kun/agent-skills",
       "sourceType": "github",
-      "skillPath": "skills/jsdoc/SKILL.md",
-      "computedHash": "811621d9a79343b3e92a006a54742446528cd144ec470d98550ad794f570b97d"
+      "skillPath": "skills/pc-safety-guard/SKILL.md",
+      "computedHash": "4c652df7de2080df87e84c1a39c1ad79c792879abe3928199b3bb78f6e12e3b2",
+      "commit": "ba51fdcc469d6cb51b29c874c67ed612e4162449"
     },
-    "natural-japanese": {
-      "source": "coji/natural-japanese",
+    "security-audit": {
+      "source": "cloudflare/security-audit-skill",
       "sourceType": "github",
-      "skillPath": "skills/natural-japanese/SKILL.md",
-      "computedHash": "2cbc03e78e7533e2baa502b37b58db5dae91dcdb3fa991e02f57d3c6c6805964"
+      "skillPath": "skills/security-audit/SKILL.md",
+      "computedHash": "8513eb3b2c39b8d05ef4f47b32ef4d18280b93a5efb91d8df6272f7435034af5",
+      "commit": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8"
+    },
+    "test-audit": {
+      "source": "tai-kun/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/test-audit/SKILL.md",
+      "computedHash": "eddf859d77bc36219cfffb49ffb7f36fd7edc98a07f8c00530671bee9b8e0625",
+      "commit": "ba51fdcc469d6cb51b29c874c67ed612e4162449"
     },
     "vitest": {
       "source": "tai-kun/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/vitest/SKILL.md",
-      "computedHash": "3243cd5f4261ec2c1928ad455ed1de8b48f3756d765b0ffc765adfb6784c829f"
+      "computedHash": "f4b2b6338d131f6feab63e0c2cd5c192cc86265696452142e8591345304be818",
+      "commit": "ba51fdcc469d6cb51b29c874c67ed612e4162449"
+    },
+    "yomiyasu": {
+      "source": "nanaism/yomiyasu",
+      "sourceType": "github",
+      "skillPath": "skills/yomiyasu/SKILL.md",
+      "computedHash": "cbce4c2feb9fe12deea34ed6b9c65c04fc218bff71f4e35b1b6a62a2e80aca1e",
+      "commit": "3979c750b5e1fe9892bd47bb354f0fb51d534ff2"
     }
   }
 }

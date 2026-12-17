@@ -9,16 +9,18 @@ on:
       - "AGENTS.md"
       - "CHANGELOG.md"
       - "LICENSE"
-      - "website/content/**/*.md"
-      - "website/content/**/*.mdx"
+      - "website/docs/**/*.md"
+      - "website/docs/**/*.mdx"
+      - "skills/**"
   pull_request:
     paths-ignore:
       - "README.md"
       - "AGENTS.md"
       - "CHANGELOG.md"
       - "LICENSE"
-      - "website/content/**/*.md"
-      - "website/content/**/*.mdx"
+      - "website/docs/**/*.md"
+      - "website/docs/**/*.mdx"
+      - "skills/**"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -45,12 +47,12 @@ jobs:
       run_package: ${{ steps.matrix.outputs.run_package }}
     steps:
       - name: "チェックアウト"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: "テストマトリクスを生成"
+      - name: "テスト matrix を生成"
         id: matrix
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -64,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: "チェックアウト"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -101,7 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: "チェックアウト"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -128,14 +130,14 @@ jobs:
     timeout-minutes: 30
     runs-on: ubuntu-latest
     # ブラウザーはコンテナーに同梱されているため、playwright install（apt 実行）を行わない。
-    # イメージのタグは scripts/update-playwright-image.mjs が catalog に合わせて更新する。
+    # タグの版は scripts/update-playwright-image.mjs が catalog に合わせて更新する。
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble
     env:
       PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
     steps:
       - name: "チェックアウト"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -174,7 +176,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: "チェックアウト"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 

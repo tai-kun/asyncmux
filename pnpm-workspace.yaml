@@ -11,6 +11,7 @@ minimumReleaseAgeExclude:
   - "@scalar/validation@0.6.4"
 blockExoticSubdeps: true
 trustPolicy: no-downgrade
+trustPolicyExcludePrune: true
 trustPolicyExclude:
   - "@pierre/theme"
   - "@vercel/*"
@@ -33,4 +34,10 @@ catalog:
   playwright: 1.65.1
   vite-plus: 1.10.0
 overrides:
+  "@astrojs/check>chokidar": 4.0.1
+  "@pierre/theme": 1.0.3
+  "@types/node@22>undici-types": 6.29.1
+  "@vercel/functions": 3.7.6
+  "@vercel/routing-utils": 6.4.0
   cross-spawn: 7.1.0
+  dompurify: 3.4.17

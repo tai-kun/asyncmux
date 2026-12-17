@@ -1,6 +1,8 @@
 import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { readTextOrThrow } from "./read-text-or-throw.mjs";
+import { ROOT } from "./template-constants.mjs";
 import { ValidationError } from "./validation-error.mjs";
 
 function readJsonFile(path) {
@@ -44,4 +46,18 @@ function updateJsonFile(path, update) {
   }
 }
 
-export { readJsonFile, updateJsonFile };
+function readPackageReadmeTitle(pkgDir) {
+  const readmePath = join(ROOT, pkgDir, "README.md");
+  const content = readTextOrThrow(readmePath, ValidationError);
+  const firstLine = content.split(/\r?\n/u)[0];
+
+  if (firstLine === undefined || firstLine.trim() === "") {
+    throw new ValidationError(
+      `${readmePath}: 1行目が空のためタイトルを置換できません。テンプレート構成を確認してください。`,
+    );
+  }
+
+  return firstLine;
+}
+
+export { readJsonFile, updateJsonFile, readPackageReadmeTitle };
