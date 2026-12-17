@@ -8,8 +8,8 @@ export default defineConfig({
   title: "asyncmux",
   description: "Documentation for asyncmux",
   deployment: {
-    site: "https://tai-kun.github.io",
     base: "/asyncmux",
+    site: "https://tai-kun.github.io",
   },
   navigation: {
     repo: "https://github.com/tai-kun/asyncmux",

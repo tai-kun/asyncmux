@@ -1,5 +1,5 @@
 import { setGlobalConfig } from "valibot";
-import { beforeEach, describe, test } from "vitest";
+import { test, describe, beforeEach } from "vite-plus/test";
 
 import { DecoratorSupportError } from "../src/errors.js";
 

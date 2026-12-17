@@ -221,3 +221,14 @@ $RECYCLE.BIN/
 .claude/
 .history/
 __screenshots__/
+
+.blume-verify/
+.blume/
+.temp/
+.tmp/
+.vitest-attachments/
+.vitest/
+.yomiyasu/
+.temp-*
+.tmp-*
+!.env.example

@@ -1,4 +1,4 @@
-import { describe, test, vi } from "vitest";
+import { vi, test, describe } from "vite-plus/test";
 
 import AsyncmuxLock from "../src/asyncmux-lock.js";
 import { LockReleasedError } from "../src/errors.js";

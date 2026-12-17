@@ -1,9 +1,12 @@
-import { describe, test } from "vitest";
+import { test, describe } from "vite-plus/test";
 
 import Asyncmux from "../src/asyncmux.js";
 import { ReentrantLockError } from "../src/errors.js";
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 /**
  * process.getBuiltinModule 経由で node:async_hooks を利用できるかを判定します。
@@ -11,7 +14,8 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
  */
 const supportsAsyncContext = (() => {
   try {
-    const proc = (globalThis as { process?: { getBuiltinModule?(id: string): unknown } }).process;
+    const proc = (globalThis as { process?: { getBuiltinModule?(id: string): object | undefined } })
+      .process;
 
     return !!proc?.getBuiltinModule?.("node:async_hooks");
   } catch {
@@ -227,7 +231,10 @@ describe("再入の検出", () => {
 
     // 実行
     using _ = await mux.lock("key");
-    const pending = mux.lock({ key: "key", signal: controller.signal });
+    const pending = mux.lock({
+      key: "key",
+      signal: controller.signal,
+    });
     controller.abort("中断されました");
 
     // 検証

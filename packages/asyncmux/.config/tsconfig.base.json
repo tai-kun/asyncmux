@@ -1,13 +1,8 @@
 {
-  "extends": ["@tsconfig/node24", "@tsconfig/strictest"],
-  "include": ["./global.d.ts", "../src/**/*"],
+  "extends": ["../../../.config/tsconfig.pkg.node.json"],
+  "include": ["../../../.config/global.d.ts", "./global.d.ts", "../src/**/*"],
   "compilerOptions": {
     "types": ["node"],
-    "lib": ["DOM", "ESNext"],
-    "noEmit": true,
-    "target": "es2020",
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
-    "erasableSyntaxOnly": true
+    "lib": ["DOM", "ESNext"]
   }
 }

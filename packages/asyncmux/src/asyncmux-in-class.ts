@@ -1,7 +1,8 @@
-import { type AsyncContextStorage, createAsyncContextStorage } from "./_async-context.js";
+import { createAsyncContextStorage } from "./_async-context.js";
+import type { AsyncContextStorage } from "./_async-context.js";
 import log, { isLogDebugEnabled } from "./_logger.js";
 import AsyncmuxLock from "./asyncmux-lock.js";
-import { DecoratorSupportError, ReentrantLockError } from "./errors.js";
+import { ReentrantLockError, DecoratorSupportError } from "./errors.js";
 
 /**
  * 要求するロックの種類を定義します。
@@ -10,6 +11,11 @@ import { DecoratorSupportError, ReentrantLockError } from "./errors.js";
  * - "W": 書き込みロック（排他ロック）
  */
 type LockType = "R" | "W";
+
+/**
+ * ロック対象となるオブジェクトを表す型です。
+ */
+type LockTarget = WeakKey & object;
 
 /**
  * キューに登録される個々のロック要求を表すインターフェースです。
@@ -80,8 +86,8 @@ class MutexState {
    */
   public snapshot() {
     return {
-      W: this.writing,
       R: this.readerCount,
+      W: this.writing,
       queueN: this.queue.length,
     };
   }
@@ -102,7 +108,7 @@ const stateMap = new WeakMap<object, MutexState>();
  * @param this_ 状態を管理する対象のオブジェクトです。
  * @returns 対象のオブジェクトに対応する MutexState インスタンスです。
  */
-function getOrCreateState(this_: object): MutexState {
+function getOrCreateState(this_: LockTarget): MutexState {
   let state = stateMap.get(this_);
   if (!state) {
     state = new MutexState();
@@ -133,7 +139,7 @@ interface ReentrancyTracker {
    * @param target ロック対象のオブジェクトです。
    * @returns 保持中のロック種別のスタックです。追跡されていない場合は `undefined` です。
    */
-  getStack(target: object): readonly LockType[] | undefined;
+  getStack(target: LockTarget): readonly LockType[] | undefined;
 
   /**
    * 指定されたオブジェクトへのロック獲得を記録したコンテキスト内でコールバックを実行します。
@@ -143,7 +149,7 @@ interface ReentrancyTracker {
    * @param callback 実行するコールバック関数です。
    * @returns コールバック関数の戻り値です。
    */
-  run<T>(target: object, type: LockType, callback: () => T): T;
+  run<T>(target: LockTarget, type: LockType, callback: () => T): T;
 }
 
 /**
@@ -158,11 +164,11 @@ class AsyncContextTracker implements ReentrancyTracker {
     this.#storage = storage;
   }
 
-  public getStack(target: object): readonly LockType[] | undefined {
+  public getStack(target: LockTarget): readonly LockType[] | undefined {
     return this.#storage.getStore()?.get(target);
   }
 
-  public run<T>(target: object, type: LockType, callback: () => T): T {
+  public run<T>(target: LockTarget, type: LockType, callback: () => T): T {
     const next: LockStackMap = new Map(this.#storage.getStore() ?? []);
     next.set(target, [...(next.get(target) ?? []), type]);
 
@@ -178,11 +184,11 @@ class AsyncContextTracker implements ReentrancyTracker {
 class SyncStackTracker implements ReentrancyTracker {
   #stacks = new WeakMap<object, LockType[]>();
 
-  public getStack(target: object): readonly LockType[] | undefined {
+  public getStack(target: LockTarget): readonly LockType[] | undefined {
     return this.#stacks.get(target);
   }
 
-  public run<T>(target: object, type: LockType, callback: () => T): T {
+  public run<T>(target: LockTarget, type: LockType, callback: () => T): T {
     let stack = this.#stacks.get(target);
     if (!stack) {
       stack = [];
@@ -228,11 +234,11 @@ const tracker: ReentrancyTracker = createTracker();
  * @param this_ ロック対象のオブジェクトです。
  * @throws {ReentrantLockError} デッドロックになる再入を検出した場合に投げられます。
  */
-function assertNotReentrant(type: LockType, this_: object): void {
+function assertNotReentrant(type: LockType, this_: LockTarget): void {
   const stack = tracker.getStack(this_);
   if (stack && stack.length > 0 && (stack.includes("W") || type === "W")) {
     if (isLogDebugEnabled()) {
-      log.debug`Reentrant lock request detected: type=${type}`;
+      log.debug((t) => t`Reentrant lock request detected: type=${type}`);
     }
 
     throw new ReentrantLockError();
@@ -245,15 +251,14 @@ function assertNotReentrant(type: LockType, this_: object): void {
  * @param this_ ロック対象のオブジェクトです。
  * @param state 現在のミューテックス状態です。
  */
-function processQueue(this_: object, state: MutexState): void {
+function processQueue(this_: LockTarget, state: MutexState): void {
   if (isLogDebugEnabled()) {
     log.debug((t) => t`Processing queue. Current state: ${state.snapshot()}`);
   }
 
   // キューが空になるか、ロックがブロックされるまでループを回します。
-  while (state.queue.length > 0) {
-    const req = state.queue[0]!;
-
+  let req = state.queue[0];
+  while (req !== undefined) {
     if (req.type === "W") {
       // 他の書き込みが行われておらず、かつ読み込みも行われていない場合のみ獲得可能です。
       if (state.readerCount === 0 && !state.writing) {
@@ -262,7 +267,7 @@ function processQueue(this_: object, state: MutexState): void {
         state.writing = true;
 
         if (isLogDebugEnabled()) {
-          log.debug`Write lock ACQUIRED.`;
+          log.debug((t) => t`Write lock ACQUIRED.`);
         }
 
         // 中断ハンドラーが登録されている場合は、解決前にリスナーを削除してメモリーリークを防ぎます。
@@ -274,7 +279,7 @@ function processQueue(this_: object, state: MutexState): void {
         req.resolve(createLock(this_, state, "W"));
       } else {
         if (isLogDebugEnabled()) {
-          log.debug`Write lock blocked. Waiting...`;
+          log.debug((t) => t`Write lock blocked. Waiting...`);
         }
 
         // ロックを獲得できないため、キューの処理をここで停止して待機します。
@@ -288,7 +293,7 @@ function processQueue(this_: object, state: MutexState): void {
         state.readerCount++;
 
         if (isLogDebugEnabled()) {
-          log.debug`Read lock ACQUIRED. Total readers: ${state.readerCount}`;
+          log.debug((t) => t`Read lock ACQUIRED. Total readers: ${state.readerCount}`);
         }
 
         // 中断ハンドラーを解除します。
@@ -300,13 +305,15 @@ function processQueue(this_: object, state: MutexState): void {
         // 読み込みロックは並行して実行できるため、ループを継続して次のリクエストを確認します。
       } else {
         if (isLogDebugEnabled()) {
-          log.debug`Read lock blocked by writer. Waiting...`;
+          log.debug((t) => t`Read lock blocked by writer. Waiting...`);
         }
 
         // 書き込み中のため待機します。
         break;
       }
     }
+
+    req = state.queue[0];
   }
 }
 
@@ -318,10 +325,10 @@ function processQueue(this_: object, state: MutexState): void {
  * @param type 解放するロックの型です。
  * @returns 生成された AsyncmuxLock インスタンスです。
  */
-function createLock(this_: object, state: MutexState, type: LockType): AsyncmuxLock {
+function createLock(this_: LockTarget, state: MutexState, type: LockType): AsyncmuxLock {
   return new AsyncmuxLock(() => {
     if (isLogDebugEnabled()) {
-      log.debug`Releasing ${type === "W" ? "Write" : "Read"} lock.`;
+      log.debug((t) => t`Releasing ${type === "W" ? "Write" : "Read"} lock.`);
     }
 
     // ロック状態を更新します。
@@ -340,7 +347,7 @@ function createLock(this_: object, state: MutexState, type: LockType): AsyncmuxL
     // どのリソースも使っておらず、待機キューも空である場合は stateMap からエントリーを削除して、メモリー効率を最適化します。
     if (state.readerCount === 0 && !state.writing && state.queue.length === 0) {
       if (isLogDebugEnabled()) {
-        log.debug`State is idle. Cleaning up stateMap.`;
+        log.debug((t) => t`State is idle. Cleaning up stateMap.`);
       }
 
       stateMap.delete(this_);
@@ -356,9 +363,13 @@ function createLock(this_: object, state: MutexState, type: LockType): AsyncmuxL
  * @param signal 中断を検知するためのオプションの AbortSignal です。
  * @returns ロック獲得時に解決される Promise です。
  */
-function requestLock(type: LockType, this_: object, signal?: AbortSignal): Promise<AsyncmuxLock> {
+function requestLock(
+  type: LockType,
+  this_: LockTarget,
+  signal?: AbortSignal,
+): Promise<AsyncmuxLock> {
   if (isLogDebugEnabled()) {
-    log.debug`Requesting ${type === "W" ? "Write" : "Read"} lock.`;
+    log.debug((t) => t`Requesting ${type === "W" ? "Write" : "Read"} lock.`);
   }
 
   // 同じオブジェクトへの再入 (デッドロックになるロック要求) を検出した場合は即座にエラーを投げます。
@@ -367,15 +378,20 @@ function requestLock(type: LockType, this_: object, signal?: AbortSignal): Promi
   // リクエストの時点で既にシグナルが中断されている場合は、キューに追加せず即座にエラーを投げます。
   if (signal?.aborted) {
     if (isLogDebugEnabled()) {
-      log.debug`Request aborted immediately (signal already aborted).`;
+      log.debug((t) => t`Request aborted immediately (signal already aborted).`);
     }
 
     return Promise.reject(signal?.reason);
   }
 
-  const { reject, resolve, promise } = Promise.withResolvers<AsyncmuxLock>();
+  const { reject, promise, resolve } = Promise.withResolvers<AsyncmuxLock>();
   const state = getOrCreateState(this_);
-  const req: LockRequest = { type, resolve, reject, signal };
+  const req: LockRequest = {
+    type,
+    reject,
+    signal,
+    resolve,
+  };
 
   if (signal) {
     req.handleAbort = () => {
@@ -383,7 +399,7 @@ function requestLock(type: LockType, this_: object, signal?: AbortSignal): Promi
       const idx = state.queue.indexOf(req);
       if (idx !== -1) {
         if (isLogDebugEnabled()) {
-          log.debug`Request CANCELLED via AbortSignal.`;
+          log.debug((t) => t`Request CANCELLED via AbortSignal.`);
         }
 
         // 待機キューから自分を削除し、Promise を拒否状態にします。
@@ -431,8 +447,19 @@ function assertStage3ClassMethodDecoratorSupport(
 /**
  * 非同期クラスメソッドのシグネチャーを定義する型です。
  */
+type AsyncClassMethodResult =
+  | void
+  | null
+  | undefined
+  | boolean
+  | number
+  | bigint
+  | string
+  | symbol
+  | object;
+
 interface AsyncClassMethod {
-  (this: any, ...args: any): Promise<any>;
+  (this: LockTarget, ...args: never[]): Promise<AsyncClassMethodResult>;
 }
 
 /**
@@ -450,7 +477,7 @@ function wrapClassMethod(
 ): AsyncClassMethod {
   assertStage3ClassMethodDecoratorSupport(context);
 
-  return function wrappedClassMethod(...args) {
+  return function wrappedClassMethod(this: LockTarget, ...args: never[]) {
     return (async (lockPromise) => {
       const lock = await lockPromise;
       try {
@@ -465,6 +492,19 @@ function wrapClassMethod(
   };
 }
 
+function isAsyncClassMethod(value: AsyncClassMethod | LockTarget): value is AsyncClassMethod {
+  return typeof value === "function";
+}
+
+function isAbortSignal(value: unknown): value is AbortSignal {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "aborted" in value &&
+    typeof value.aborted === "boolean"
+  );
+}
+
 /**
  * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities.html#decorator-asyncmux)
  */
@@ -473,14 +513,16 @@ function asyncmux<TMethod extends AsyncClassMethod>(method: TMethod, context: un
 /**
  * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities.html#functional-asyncmux)
  */
-function asyncmux(this_: object, signal?: AbortSignal): Promise<AsyncmuxLock>;
-
-function asyncmux(...args: [any, any?]): AsyncClassMethod | Promise<AsyncmuxLock> {
-  if (typeof args[0] === "function") {
-    return wrapClassMethod("W", ...args);
-  } else {
-    return requestLock("W", ...args);
+function asyncmux(this_: LockTarget, signal?: AbortSignal): Promise<AsyncmuxLock>;
+function asyncmux(
+  arg0: AsyncClassMethod | LockTarget,
+  arg1?: unknown,
+): AsyncClassMethod | Promise<AsyncmuxLock> {
+  if (isAsyncClassMethod(arg0)) {
+    return wrapClassMethod("W", arg0, arg1);
   }
+
+  return requestLock("W", arg0, isAbortSignal(arg1) ? arg1 : undefined);
 }
 
 /**
@@ -494,19 +536,24 @@ function asyncmuxReadonly<TMethod extends AsyncClassMethod>(
 /**
  * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities.html#functional-asyncmux-readonly)
  */
-function asyncmuxReadonly(this_: object, signal?: AbortSignal): Promise<AsyncmuxLock>;
-
-function asyncmuxReadonly(...args: [any, any?]): AsyncClassMethod | Promise<AsyncmuxLock> {
-  if (typeof args[0] === "function") {
-    return wrapClassMethod("R", ...args);
-  } else {
-    return requestLock("R", ...args);
+function asyncmuxReadonly(this_: LockTarget, signal?: AbortSignal): Promise<AsyncmuxLock>;
+function asyncmuxReadonly(
+  arg0: AsyncClassMethod | LockTarget,
+  arg1?: unknown,
+): AsyncClassMethod | Promise<AsyncmuxLock> {
+  if (isAsyncClassMethod(arg0)) {
+    return wrapClassMethod("R", arg0, arg1);
   }
+
+  return requestLock("R", arg0, isAbortSignal(arg1) ? arg1 : undefined);
 }
 
-export default /*#__PURE__*/ Object.assign(asyncmux, {
-  /**
-   * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities.html#decorator-asyncmux-readonly)
-   */
-  readonly: asyncmuxReadonly,
-});
+const asyncmuxApi: typeof asyncmux & { readonly: typeof asyncmuxReadonly } =
+  /*#__PURE__*/ Object.assign(asyncmux, {
+    /**
+     * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities.html#decorator-asyncmux-readonly)
+     */
+    readonly: asyncmuxReadonly,
+  });
+
+export default asyncmuxApi;

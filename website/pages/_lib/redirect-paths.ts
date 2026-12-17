@@ -73,7 +73,7 @@ const isPlaceholderLocale = (code: string): boolean => code.trim() === "";
  * @returns ロケールなしの URL ごとのリダイレクトページの定義です。i18n が設定されていない場合は空の配列です。
  */
 export const getRedirectPaths = (data: BlumeData, deployBase: string = ""): RedirectPath[] => {
-  const { basePath, i18n, versions } = data.config;
+  const { i18n, basePath, versions } = data.config;
   if (!i18n) {
     return [];
   }
@@ -129,21 +129,27 @@ export const getRedirectPaths = (data: BlumeData, deployBase: string = ""): Redi
   // プレースホルダーロケールがトップレベルのコンテンツを配信している場合、その URL はロケールなしの URL と一致します。
   const taken = new Set(data.routes.map((route) => route.path));
 
-  return [...localesBySlug]
-    .filter(([slug]) => !taken.has(toPath(slug)))
-    .map(([slug, slugLocales]) => ({
-      params: {
-        slug: toSlug(slug),
+  return [...localesBySlug].flatMap(([slug, slugLocales]) => {
+    if (taken.has(toPath(slug))) {
+      return [];
+    }
+
+    return [
+      {
+        props: {
+          targets: locales
+            .filter((code) => slugLocales.has(code))
+            .map((code) => ({
+              code,
+              href: toHref(slug, code),
+              label: localeMeta.get(code)?.label ?? code,
+            })),
+          basePath: siteBase,
+        },
+        params: {
+          slug: toSlug(slug),
+        },
       },
-      props: {
-        basePath: siteBase,
-        targets: locales
-          .filter((code) => slugLocales.has(code))
-          .map((code) => ({
-            code,
-            label: localeMeta.get(code)?.label ?? code,
-            href: toHref(slug, code),
-          })),
-      },
-    }));
+    ];
+  });
 };

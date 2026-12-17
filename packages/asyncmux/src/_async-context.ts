@@ -33,16 +33,26 @@ export interface AsyncContextStorage<TStore> {
  *
  * @returns 作成したストレージです。作成できなかった場合は `undefined` です。
  */
+interface AsyncHooksModule<TStore> {
+  readonly AsyncLocalStorage: new () => AsyncContextStorage<TStore>;
+}
+
+function isAsyncHooksModule<TStore>(value: unknown): value is AsyncHooksModule<TStore> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "AsyncLocalStorage" in value &&
+    typeof value.AsyncLocalStorage === "function"
+  );
+}
+
 export function createAsyncContextStorage<TStore>(): AsyncContextStorage<TStore> | undefined {
   try {
-    const proc = (globalThis as { process?: { getBuiltinModule?(id: string): unknown } }).process;
-    const asyncHooks = proc?.getBuiltinModule?.("node:async_hooks") as
-      | {
-          AsyncLocalStorage: new () => AsyncContextStorage<TStore>;
-        }
-      | undefined;
+    const proc = (globalThis as { process?: { getBuiltinModule?(id: string): object | undefined } })
+      .process;
+    const asyncHooks = proc?.getBuiltinModule?.("node:async_hooks");
 
-    if (asyncHooks && typeof asyncHooks.AsyncLocalStorage === "function") {
+    if (isAsyncHooksModule<TStore>(asyncHooks)) {
       return new asyncHooks.AsyncLocalStorage();
     }
   } catch {

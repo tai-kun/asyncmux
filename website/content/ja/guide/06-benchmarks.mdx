@@ -16,7 +16,7 @@ description: asyncmux のベンチマークの計測環境と結果をまとめ�
 計測には `packages/asyncmux/benchmarks/asyncmux.bench.ts` を使用し、次のコマンドで実行しました。
 
 ```sh
-npx vitest bench --config ./.config/vitest.bench.ts --run
+pnpm exec vp test bench --config ./.config/vite.bench.config.ts --run
 ```
 
 :::note
@@ -82,5 +82,5 @@ xychart-beta horizontal
 ベンチマークの定義は `packages/asyncmux/benchmarks/asyncmux.bench.ts` にあります。手元の環境で計測する場合は、`packages/asyncmux` で次のコマンドを実行してください。
 
 ```sh
-npx vitest bench --config ./.config/vitest.bench.ts --run
+pnpm exec vp test bench --config ./.config/vite.bench.config.ts --run
 ```

@@ -2,9 +2,12 @@
 // https://github.com/vitejs/vite/discussions/21891
 
 import babel, { defineRolldownBabelPreset } from "@rolldown/plugin-babel";
-import type { PluginOption } from "vite";
 
-function decoratorPreset(options: Record<string, unknown>) {
+interface DecoratorPresetOptions {
+  readonly version: string;
+}
+
+function decoratorPreset(options: DecoratorPresetOptions) {
   return defineRolldownBabelPreset({
     preset: () => ({
       plugins: [["@babel/plugin-proposal-decorators", options]],
@@ -15,7 +18,7 @@ function decoratorPreset(options: Record<string, unknown>) {
   });
 }
 
-export default function proposalDecorators(): PluginOption {
+export default function proposalDecorators() {
   return babel({
     presets: [decoratorPreset({ version: "2023-11" })],
   });

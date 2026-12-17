@@ -1,9 +1,12 @@
-import { describe, test } from "vitest";
+import { test, describe } from "vite-plus/test";
 
 import asyncmux from "../src/asyncmux-in-class.js";
-import { DecoratorSupportError, ReentrantLockError } from "../src/errors.js";
+import { ReentrantLockError, DecoratorSupportError } from "../src/errors.js";
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 /**
  * process.getBuiltinModule 経由で node:async_hooks を利用できるかを判定します。
@@ -11,7 +14,8 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
  */
 const supportsAsyncContext = (() => {
   try {
-    const proc = (globalThis as { process?: { getBuiltinModule?(id: string): unknown } }).process;
+    const proc = (globalThis as { process?: { getBuiltinModule?(id: string): object | undefined } })
+      .process;
 
     return !!proc?.getBuiltinModule?.("node:async_hooks");
   } catch {
@@ -29,7 +33,6 @@ describe("基本的なロック取得と解放", () => {
 
     // 検証
     expect(lock.released).toBe(false);
-    // oxlint-disable-next-line typescript/unbound-method
     expect(lock.release).toBeTypeOf("function");
 
     lock.release();
@@ -226,7 +229,7 @@ describe("デコレーター機能", () => {
     // ステージ 3 のデコレーターは context オブジェクトを受け取るため、無効な引数で呼び出す。
 
     // 実行と検証
-    expect(() => (asyncmux as any)(() => {}, "invalid_context")).toThrow(DecoratorSupportError);
+    expect(() => asyncmux(async () => {}, "invalid_context")).toThrow(DecoratorSupportError);
   });
 });
 
@@ -426,9 +429,9 @@ describe("再入の検出", () => {
       const b2 = new B();
 
       // 実行
-      const error = await new A().m(new B()).then(
+      const error: unknown = await new A().m(new B()).then(
         () => null,
-        (e) => e,
+        (error_: unknown) => error_,
       );
 
       // 検証

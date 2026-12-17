@@ -1,11 +1,25 @@
-[tasks.format]
-run = "set -e; cp ./.config/.oxfmtrc.json ./.tmp-oxfmtrc.json; trap 'rm -f ./.tmp-oxfmtrc.json' EXIT; npx oxfmt --config ./.tmp-oxfmtrc.json"
+[tasks.test]
+description = "ドキュメントの検証を実行します。"
+run = { task = "test:check" }
+env = { CI = 1 }
 
-[tasks.lint]
-run = "set -e; cp ./.config/.oxlintrc.json ./.tmp-oxlintrc.json; trap 'rm -f ./.tmp-oxlintrc.json' EXIT; npx oxlint --config ./.tmp-oxlintrc.json"
+[tasks."test:check"]
+description = "ドキュメントの静的検証を実行します。"
+run = [
+  "pnpm exec vp check",
+  "pnpm exec tsc --noEmit",
+  "pnpm exec blume validate --strict",
+  "pnpm run build",
+]
+
+[tasks.check]
+description = "ドキュメントのフォーマット・lint を修復します。"
+run = "pnpm exec vp check --fix"
 
 [tasks.dev]
-run = "npx blume dev"
+description = "ドキュメントの開発サーバーを起動します。"
+run = "pnpm exec blume dev"
 
 [tasks.update]
-run = ["npx npm-check-updates --target minor -u --cooldown 7", "pnpm install"]
+description = "個別の更新はありません。依存関係はリポジトリーのルートで mise update を実行して更新してください。"
+run = "echo '個別の更新はありません。依存関係はリポジトリーのルートで mise update を実行して更新してください。'"

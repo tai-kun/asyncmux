@@ -1,6 +1,7 @@
 import { getLogger } from "@logtape/logtape";
+import type { Logger } from "@logtape/logtape";
 
-const log = getLogger("asyncmux");
+const log: Logger = getLogger("asyncmux");
 
 /**
  * デバッグログが出力される状態かどうかを返します。

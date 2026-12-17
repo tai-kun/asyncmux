@@ -17,13 +17,15 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
   release:
     timeout-minutes: 60
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
     outputs:
       changelog: ${{ steps.changelog.outputs.changelog }}
       packages: ${{ steps.packages.outputs.list }}
@@ -35,15 +37,23 @@ jobs:
           package: ${{ github.event.inputs.version }}
 
       - name: "チェックアウト"
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        # zizmor: ignore[artipacked] release ジョブはコミット・タグの push を行うため資格情報を保持します。
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: "mise をセットアップ"
-        uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
 
       - name: "依存関係をインストール"
-        run: pnpm i
+        run: |
+          node --version
+          pnpm --version
+          npm --version
+          pnpm install --frozen-lockfile
+
+      - name: "ルートの検証"
+        run: mise run test:check
 
       - name: "ビルド"
         run: |
@@ -60,12 +70,17 @@ jobs:
             echo "::group::$dir"
             (
               cd "$dir" || exit 1
-              npm run build
+              pnpm run build
             )
             echo "::endgroup::"
           done
 
-      - name: "format"
+      - name: "パッケージ検証"
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: node scripts/ci/verify-packages.mjs
+
+      - name: "静的検証"
         run: |
           for dir in $(jq -r '.workspaces[]' package.json); do
             if [ "$dir" = "website" ] || [ ! -f "$dir/package.json" ]; then
@@ -76,33 +91,12 @@ jobs:
             (
               cd "$dir" || exit 1
 
-              if ! mise tasks --json | jq -e '.[] | select(.name == "test:format")' >/dev/null; then
-                echo "::notice::$dir には test:format タスクがないためスキップします。"
+              if ! mise tasks --json | jq -e '.[] | select(.name == "test:check")' >/dev/null; then
+                echo "::notice::$dir には test:check タスクがないためスキップします。"
                 exit 0
               fi
 
-              mise run test:format
-            )
-            echo "::endgroup::"
-          done
-
-      - name: "lint"
-        run: |
-          for dir in $(jq -r '.workspaces[]' package.json); do
-            if [ "$dir" = "website" ] || [ ! -f "$dir/package.json" ]; then
-              continue
-            fi
-
-            echo "::group::$dir"
-            (
-              cd "$dir" || exit 1
-
-              if ! mise tasks --json | jq -e '.[] | select(.name == "test:lint")' >/dev/null; then
-                echo "::notice::$dir には test:lint タスクがないためスキップします。"
-                exit 0
-              fi
-
-              mise run test:lint
+              mise run test:check
             )
             echo "::endgroup::"
           done
@@ -119,7 +113,7 @@ jobs:
               cd "$dir" || exit 1
 
               if grep -q "playwright" package.json; then
-                npx playwright install --with-deps
+                pnpm exec playwright install --with-deps
               fi
 
               if [ -f scripts/pretest.sh ]; then
@@ -393,7 +387,7 @@ jobs:
 
       - name: "pnpm ログをアップロード"
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pnpm-logs-publish
           path: /home/runner/.pnpm-debug.log

@@ -1,8 +1,11 @@
-import { beforeEach, describe, test } from "vitest";
+import { test, describe, beforeEach } from "vite-plus/test";
 
 import Asyncmux from "../src/asyncmux.js";
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 /**
  * ロック対象タスクの開始と終了をログに記録します。
@@ -258,8 +261,14 @@ describe("高競合時の順序保証と相互排他", () => {
     // 準備
     const mux = new Asyncmux();
     const violations: string[] = [];
-    const readers = { a: 0, b: 0 };
-    const writers = { a: 0, b: 0 };
+    const readers = {
+      a: 0,
+      b: 0,
+    };
+    const writers = {
+      a: 0,
+      b: 0,
+    };
 
     // 実行
     await Promise.all(
@@ -281,7 +290,9 @@ describe("高競合時の順序保証と相互排他", () => {
 
         return mux.rLock(key).then(async (lock) => {
           readers[key]++;
-          if (writers[key] > 0) violations.push(`R overlapped W: ${i}`);
+          if (writers[key] > 0) {
+            violations.push(`R overlapped W: ${i}`);
+          }
 
           await sleep(1);
           readers[key]--;

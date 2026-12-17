@@ -1,4 +1,5 @@
-import { type ErrorMeta, I18nErrorBase, setErrorMessage } from "i18n-error-base";
+import { I18nErrorBase, setErrorMessage } from "i18n-error-base";
+import type { ErrorMeta } from "i18n-error-base";
 
 // -------------------------------------------------------------------------------------------------
 //

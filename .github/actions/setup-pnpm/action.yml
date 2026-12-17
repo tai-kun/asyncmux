@@ -1,0 +1,34 @@
+name: "mise と pnpm のセットアップ"
+description: "mise をセットアップし、pnpm ストアのキャッシュを復元して依存関係をインストールします。"
+
+runs:
+  using: "composite"
+  steps:
+    - name: "Git の安全なディレクトリーを設定"
+      shell: bash
+      run: |
+        set -euo pipefail
+        git config --global --add safe.directory "${GITHUB_WORKSPACE:-$PWD}"
+
+    - name: "mise をセットアップ"
+      uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+    - name: "pnpm のストアパスを取得"
+      id: pnpm-store
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - name: "pnpm のキャッシュを復元"
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-${{ runner.os }}-
+
+    - name: "依存関係をインストール"
+      shell: bash
+      run: |
+        set -euo pipefail
+        pnpm install --frozen-lockfile

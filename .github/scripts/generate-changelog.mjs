@@ -4,14 +4,38 @@ import { execFileSync } from "node:child_process";
 const [, , repository, currentTag, previousTag = "", target = "HEAD"] = process.argv;
 
 const SECTIONS = [
-  { title: "新機能", types: ["feat"] },
-  { title: "バグ修正", types: ["fix"] },
-  { title: "パフォーマンス改善", types: ["perf"] },
-  { title: "リファクタリング", types: ["refactor"] },
-  { title: "ドキュメント", types: ["docs"] },
-  { title: "テスト", types: ["test"] },
-  { title: "ビルド・CI", types: ["build", "ci"] },
-  { title: "その他", types: [] },
+  {
+    title: "新機能",
+    types: ["feat"],
+  },
+  {
+    title: "バグ修正",
+    types: ["fix"],
+  },
+  {
+    title: "パフォーマンス改善",
+    types: ["perf"],
+  },
+  {
+    title: "リファクタリング",
+    types: ["refactor"],
+  },
+  {
+    title: "ドキュメント",
+    types: ["docs"],
+  },
+  {
+    title: "テスト",
+    types: ["test"],
+  },
+  {
+    title: "ビルド・CI",
+    types: ["build", "ci"],
+  },
+  {
+    title: "その他",
+    types: [],
+  },
 ];
 
 const RELEASE_PATTERN = /^release(?:\([^)]*\))?!?:\s*/i;
@@ -31,7 +55,7 @@ for (const line of log.split("\n")) {
     continue;
   }
 
-  const [hash, subject] = line.split("\x1f");
+  const [hash, subject] = line.split("\u001f");
 
   if (EMPTY_PATTERN.test(subject) || RELEASE_PATTERN.test(subject)) {
     continue;
