@@ -1,5 +1,25 @@
 # Changelog
 
+## asyncmux@0.0.13
+
+### ドキュメント
+
+- asyncmux のスキルを追加 (#6) ([e056a76](https://github.com/tai-kun/asyncmux/commit/e056a76c4afd7fbb4bf8ce70ed9afe660572f90c))
+
+### ビルド・CI
+
+- CHANGELOG 改善 ([7653f79](https://github.com/tai-kun/asyncmux/commit/7653f79f67ebe733ea6bce68348fc9797735c08b))
+- 体裁を整える ([745fc85](https://github.com/tai-kun/asyncmux/commit/745fc851d50b601f792ff4839a1b90219de8cb42))
+
+### その他
+
+- クールダウン期間を3日に変更し依存関係を更新 (#5) ([f1be83d](https://github.com/tai-kun/asyncmux/commit/f1be83d35b26ad3851a7b6f45f00df62e363552e))
+- 依存関係とツール・スキルを更新 (#4) ([52e3a26](https://github.com/tai-kun/asyncmux/commit/52e3a26d8915bcf5d4fe644f1e8ef8e29e6fa608))
+- 開発環境を ts-template 構成へ刷新 (#3) ([4c79ec2](https://github.com/tai-kun/asyncmux/commit/4c79ec2b1cd9d1dc7595d15c131afed796a9e5cf))
+- 開発基盤を刷新し asyncmux を再実装 (#1) ([05a95ed](https://github.com/tai-kun/asyncmux/commit/05a95ed6d046e13c818c50fd32c4e1b3daa960e5))
+
+**Full Changelog**: https://github.com/tai-kun/asyncmux/compare/asyncmux@0.0.12...asyncmux@0.0.13
+
 ## asyncmux@0.0.12
 
 ### バグ修正
