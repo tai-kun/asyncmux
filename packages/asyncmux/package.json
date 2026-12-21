@@ -27,7 +27,7 @@
     "build": "vp -C .config pack"
   },
   "dependencies": {
-    "i18n-error-base": "0.0.8"
+    "i18n-error-base": "0.1.0"
   },
   "devDependencies": {
     "@babel/plugin-proposal-decorators": "8.1.7",
