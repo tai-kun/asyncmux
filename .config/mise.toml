@@ -1,5 +1,5 @@
 [settings]
-minimum_release_age = "7d"
+minimum_release_age = "3d"
 
 [tools]
 actionlint = "1.7.12"
@@ -73,7 +73,7 @@ run = [
   "node scripts/update-node-version.mjs --fix",
   "mise install",
   "mise upgrade",
-  "pnpm exec ncu --target minor -u --cooldown 7 --workspaces",
+  "pnpm exec ncu --target minor -u --cooldown 3 --workspaces",
   "pnpm update --include-github-actions",
   "pnpm install",
   "node scripts/check-vitest-consistency.mjs --fix",
