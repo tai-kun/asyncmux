@@ -27,17 +27,17 @@
     "build": "vp -C .config pack"
   },
   "dependencies": {
-    "i18n-error-base": "0.0.7"
+    "i18n-error-base": "0.0.8"
   },
   "devDependencies": {
-    "@babel/plugin-proposal-decorators": "8.0.2",
-    "@logtape/logtape": "2.0.2",
-    "@rolldown/plugin-babel": "0.2.4",
+    "@babel/plugin-proposal-decorators": "8.1.7",
+    "@logtape/logtape": "2.4.3",
+    "@rolldown/plugin-babel": "0.3.2",
     "@vitest/browser-playwright": "catalog:",
     "@vitest/coverage-istanbul": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "playwright": "catalog:",
-    "valibot": "1.5.0",
+    "valibot": "1.6.0",
     "vite-plus": "catalog:"
   },
   "peerDependencies": {

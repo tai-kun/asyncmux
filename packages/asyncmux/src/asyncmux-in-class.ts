@@ -1,4 +1,3 @@
-/* oxlint-disable quality/no-object-parameters -- WeakMap のキーとして任意のオブジェクトを受け付ける公開 API のため */
 import { createAsyncContextStorage } from "./_async-context.js";
 import type { AsyncContextStorage } from "./_async-context.js";
 import { createDeferred } from "./_deferred.js";
