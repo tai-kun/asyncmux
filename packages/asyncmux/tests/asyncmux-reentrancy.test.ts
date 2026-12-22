@@ -9,7 +9,7 @@ const sleep = (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
-const supportsAsyncContext = createAsyncContextStorage() !== undefined;
+const supportsAsyncContext = createAsyncContextStorage() !== null;
 
 describe("再入の検出", () => {
   test.skipIf(!supportsAsyncContext)(

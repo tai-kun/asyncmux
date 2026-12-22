@@ -1,31 +1,32 @@
 import { createAsyncContextStorage } from "./_async-context.js";
-import type { AsyncContextStorage } from "./_async-context.js";
-import log, { isLogDebugEnabled } from "./_logger.js";
+import type { IAsyncContextStorage } from "./_async-context.js";
+import { logger, isLogDebugEnabled } from "./_logging.js";
 import type Asyncmux from "./asyncmux.js";
 import { ReentrantLockError } from "./errors.js";
 
 export type LockType = "R" | "W";
 
-export interface ReentrancyHandle {
+export interface IReentrancyHandle {
   markHeld(): void;
   unmarkHeld(): void;
 }
 
-export interface ReentrancyGuard {
-  enter(instance: Asyncmux, type: LockType, key: string | null): ReentrancyHandle;
+interface IReentrancyGuard {
+  enter(instance: Asyncmux, type: LockType, key: string | null): IReentrancyHandle;
 }
 
-interface HeldEntry {
+type HeldEntry = {
   readonly key: string | null;
-  readonly token: symbol;
   readonly type: LockType;
-}
+  readonly token: symbol;
+};
 
-interface ReentrancyStore {
-  closing: boolean;
+type ReentrancyStore = {
   readonly held: Map<Asyncmux, Set<HeldEntry>>;
+
   token: symbol;
-}
+  closing: boolean;
+};
 
 function conflicts(
   aType: LockType,
@@ -45,7 +46,7 @@ function conflicts(
 }
 
 function getOrCreateReentrancyStore(
-  storage: AsyncContextStorage<ReentrancyStore>,
+  storage: IAsyncContextStorage<ReentrancyStore>,
 ): ReentrancyStore {
   let store = storage.getStore();
   if (!store) {
@@ -92,19 +93,19 @@ function hasConflictingLock(
   return false;
 }
 
-export function createReentrancyGuard(): ReentrancyGuard | undefined {
+export function createReentrancyGuard(): IReentrancyGuard | null {
   const storage = createAsyncContextStorage<ReentrancyStore>();
   if (!storage) {
-    return undefined;
+    return null;
   }
 
   return {
-    enter(instance: Asyncmux, type: LockType, key: string | null): ReentrancyHandle {
+    enter(instance: Asyncmux, type: LockType, key: string | null): IReentrancyHandle {
       const store = getOrCreateReentrancyStore(storage);
 
       if (hasConflictingLock(store, instance, type, key)) {
         if (isLogDebugEnabled()) {
-          log.debug("Reentrant lock request detected: type={type}, key={key}", {
+          logger.debug("Reentrant lock request detected: type={type}, key={key}", {
             key,
             type,
           });

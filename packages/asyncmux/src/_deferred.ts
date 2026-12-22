@@ -1,8 +1,9 @@
-export interface Deferred<T> {
+export type Deferred<T> = {
   promise: Promise<T>;
+
   reject: (reason?: unknown) => void;
   resolve: (value: T | PromiseLike<T>) => void;
-}
+};
 
 export function createDeferred<T>(): Deferred<T> {
   let resolve!: (value: T | PromiseLike<T>) => void;

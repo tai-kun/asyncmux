@@ -4,14 +4,14 @@ import type { ErrorMeta, ErrorOptions } from "i18n-error-base";
 export { setErrorMessage };
 
 /**
- * [API Reference](https://tai-kun.github.io/asyncmux/reference/errors.html#error-base)
+ * [API Reference](https://tai-kun.github.io/asyncmux/reference/errors/#error-base)
  */
 export class ErrorBase<
   TMeta extends ErrorMeta | undefined = ErrorMeta | undefined,
 > extends I18nErrorBase<TMeta> {}
 
 /**
- * [API Reference](https://tai-kun.github.io/asyncmux/reference/errors.html#decorator-support-error)
+ * [API Reference](https://tai-kun.github.io/asyncmux/reference/errors/#decorator-support-error)
  */
 export class DecoratorSupportError extends ErrorBase<undefined> {
   static {
@@ -26,7 +26,7 @@ export class DecoratorSupportError extends ErrorBase<undefined> {
 setErrorMessage(DecoratorSupportError, "ステージ 3 のデコレーターのサポートが必要です", "ja");
 
 /**
- * [API Reference](https://tai-kun.github.io/asyncmux/reference/errors.html#lock-released-error)
+ * [API Reference](https://tai-kun.github.io/asyncmux/reference/errors/#lock-released-error)
  */
 export class LockReleasedError extends ErrorBase<undefined> {
   static {
@@ -41,7 +41,7 @@ export class LockReleasedError extends ErrorBase<undefined> {
 setErrorMessage(LockReleasedError, "ロックはすでに解放済みです。", "ja");
 
 /**
- * [API Reference](https://tai-kun.github.io/asyncmux/reference/errors.html#reentrant-lock-error)
+ * [API Reference](https://tai-kun.github.io/asyncmux/reference/errors/#reentrant-lock-error)
  */
 export class ReentrantLockError extends ErrorBase<undefined> {
   static {

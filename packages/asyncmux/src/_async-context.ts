@@ -1,22 +1,25 @@
-export interface AsyncContextStorage<TStore> {
+export interface IAsyncContextStorage<TStore> {
   enterWith(store: TStore): void;
   getStore(): TStore | undefined;
   run<TResult>(store: TStore, callback: () => TResult): TResult;
 }
 
-interface AsyncHooksModule<TStore> {
-  AsyncLocalStorage: new () => AsyncContextStorage<TStore>;
+interface IAsyncLocalStorageConstructor<TStore> {
+  new (): IAsyncContextStorage<TStore>;
 }
 
-interface ProcessWithBuiltinModule<TStore> {
-  getBuiltinModule?(id: "node:async_hooks"): AsyncHooksModule<TStore> | undefined;
+interface IAsyncHooksModule<TStore> {
+  AsyncLocalStorage: IAsyncLocalStorageConstructor<TStore>;
 }
 
-export function createAsyncContextStorage<TStore>(): AsyncContextStorage<TStore> | undefined {
+interface IProcessWithBuiltinModule<TStore> {
+  getBuiltinModule?(id: "node:async_hooks"): IAsyncHooksModule<TStore> | undefined;
+}
+
+export function createAsyncContextStorage<TStore>(): IAsyncContextStorage<TStore> | null {
   try {
-    const proc = (globalThis as { process?: ProcessWithBuiltinModule<TStore> }).process;
+    const proc = (globalThis as { process?: IProcessWithBuiltinModule<TStore> }).process;
     const asyncHooks = proc?.getBuiltinModule?.("node:async_hooks");
-
     if (asyncHooks && typeof asyncHooks.AsyncLocalStorage === "function") {
       return new asyncHooks.AsyncLocalStorage();
     }
@@ -24,5 +27,5 @@ export function createAsyncContextStorage<TStore>(): AsyncContextStorage<TStore>
     // node:async_hooks を利用できない環境では非同期コンテキスト追跡を無効にします。
   }
 
-  return undefined;
+  return null;
 }

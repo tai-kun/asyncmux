@@ -1,24 +1,21 @@
 import { createAsyncContextStorage } from "./_async-context.js";
-import type { AsyncContextStorage } from "./_async-context.js";
+import type { IAsyncContextStorage } from "./_async-context.js";
 import { createDeferred } from "./_deferred.js";
-import log, { isLogDebugEnabled } from "./_logger.js";
+import { logger, isLogDebugEnabled } from "./_logging.js";
 import AsyncmuxLock from "./asyncmux-lock.js";
 import { ReentrantLockError, DecoratorSupportError } from "./errors.js";
 
 type LockType = "R" | "W";
 
-/**
- * ロック対象となる任意のオブジェクトを表します（WeakMap のキーとして利用します）。
- */
 export type LockTarget = object;
 
-interface LockRequest {
-  handleAbort?: () => void;
-  reject: (ex: unknown) => void;
-  resolve: (lock: AsyncmuxLock) => void;
-  signal: AbortSignal | undefined;
+type LockRequest = {
   type: LockType;
-}
+  reject: (ex: unknown) => void;
+  signal: AbortSignal | undefined;
+  resolve: (lock: AsyncmuxLock) => void;
+  handleAbort?: () => void;
+};
 
 class MutexState {
   public queue: LockRequest[];
@@ -42,11 +39,11 @@ class MutexState {
 
 const stateMap = new WeakMap<LockTarget, MutexState>();
 
-function getOrCreateState(this_: LockTarget): MutexState {
-  let state = stateMap.get(this_);
+function getOrCreateState(target: LockTarget): MutexState {
+  let state = stateMap.get(target);
   if (!state) {
     state = new MutexState();
-    stateMap.set(this_, state);
+    stateMap.set(target, state);
   }
 
   return state;
@@ -54,15 +51,15 @@ function getOrCreateState(this_: LockTarget): MutexState {
 
 type LockStackMap = Map<LockTarget, LockType[]>;
 
-interface ReentrancyTracker {
+interface IReentrancyTracker {
   getStack(target: LockTarget): readonly LockType[] | undefined;
   run<T>(target: LockTarget, type: LockType, callback: () => T): T;
 }
 
-class AsyncContextTracker implements ReentrancyTracker {
-  #storage: AsyncContextStorage<LockStackMap>;
+class AsyncContextTracker implements IReentrancyTracker {
+  #storage: IAsyncContextStorage<LockStackMap>;
 
-  public constructor(storage: AsyncContextStorage<LockStackMap>) {
+  public constructor(storage: IAsyncContextStorage<LockStackMap>) {
     this.#storage = storage;
   }
 
@@ -78,7 +75,7 @@ class AsyncContextTracker implements ReentrancyTracker {
   }
 }
 
-class SyncStackTracker implements ReentrancyTracker {
+class SyncStackTracker implements IReentrancyTracker {
   #stacks = new WeakMap<LockTarget, LockType[]>();
 
   public getStack(target: LockTarget): readonly LockType[] | undefined {
@@ -101,9 +98,8 @@ class SyncStackTracker implements ReentrancyTracker {
   }
 }
 
-function createTracker(): ReentrancyTracker {
+function createTracker(): IReentrancyTracker {
   const storage = createAsyncContextStorage<LockStackMap>();
-
   if (storage) {
     return new AsyncContextTracker(storage);
   }
@@ -111,22 +107,22 @@ function createTracker(): ReentrancyTracker {
   return new SyncStackTracker();
 }
 
-const tracker: ReentrancyTracker = createTracker();
+const tracker: IReentrancyTracker = createTracker();
 
-function assertNotReentrant(type: LockType, this_: LockTarget): void {
-  const stack = tracker.getStack(this_);
+function assertNotReentrant(type: LockType, target: LockTarget): void {
+  const stack = tracker.getStack(target);
   if (stack && stack.length > 0 && (stack.includes("W") || type === "W")) {
     if (isLogDebugEnabled()) {
-      log.debug("Reentrant lock request detected: type={type}", { type });
+      logger.debug("Reentrant lock request detected: type={type}", { type });
     }
 
     throw new ReentrantLockError();
   }
 }
 
-function processQueue(this_: LockTarget, state: MutexState): void {
+function processQueue(target: LockTarget, state: MutexState): void {
   if (isLogDebugEnabled()) {
-    log.debug("Processing queue. Current state: {state}", { state: state.snapshot() });
+    logger.debug("Processing queue. Current state: {state}", { state: state.snapshot() });
   }
 
   while (state.queue.length > 0) {
@@ -141,17 +137,17 @@ function processQueue(this_: LockTarget, state: MutexState): void {
         state.writing = true;
 
         if (isLogDebugEnabled()) {
-          log.debug("Write lock ACQUIRED.");
+          logger.debug("Write lock ACQUIRED.");
         }
 
         if (req.signal && req.handleAbort) {
           req.signal.removeEventListener("abort", req.handleAbort);
         }
 
-        req.resolve(createLock(this_, state, "W"));
+        req.resolve(createLock(target, state, "W"));
       } else {
         if (isLogDebugEnabled()) {
-          log.debug("Write lock blocked. Waiting...");
+          logger.debug("Write lock blocked. Waiting...");
         }
 
         break;
@@ -161,17 +157,17 @@ function processQueue(this_: LockTarget, state: MutexState): void {
       state.readerCount++;
 
       if (isLogDebugEnabled()) {
-        log.debug("Read lock ACQUIRED. Total readers: {count}", { count: state.readerCount });
+        logger.debug("Read lock ACQUIRED. Total readers: {count}", { count: state.readerCount });
       }
 
       if (req.signal && req.handleAbort) {
         req.signal.removeEventListener("abort", req.handleAbort);
       }
 
-      req.resolve(createLock(this_, state, "R"));
+      req.resolve(createLock(target, state, "R"));
     } else {
       if (isLogDebugEnabled()) {
-        log.debug("Read lock blocked by writer. Waiting...");
+        logger.debug("Read lock blocked by writer. Waiting...");
       }
 
       break;
@@ -179,81 +175,85 @@ function processQueue(this_: LockTarget, state: MutexState): void {
   }
 }
 
-function createLock(this_: LockTarget, state: MutexState, type: LockType): AsyncmuxLock {
+function createLock(target: LockTarget, state: MutexState, type: LockType): AsyncmuxLock {
   return new AsyncmuxLock(() => {
     if (isLogDebugEnabled()) {
-      log.debug("Releasing {kind} lock.", { kind: type === "W" ? "Write" : "Read" });
+      logger.debug("Releasing {kind} lock.", { kind: type === "W" ? "Write" : "Read" });
     }
 
     if (type === "W") {
       state.writing = false;
-      processQueue(this_, state);
+      processQueue(target, state);
     } else {
       state.readerCount--;
       if (state.readerCount === 0) {
-        processQueue(this_, state);
+        processQueue(target, state);
       }
     }
 
     if (state.readerCount === 0 && !state.writing && state.queue.length === 0) {
       if (isLogDebugEnabled()) {
-        log.debug("State is idle. Cleaning up stateMap.");
+        logger.debug("State is idle. Cleaning up stateMap.");
       }
 
-      stateMap.delete(this_);
+      stateMap.delete(target);
     }
   });
 }
 
 function requestLock(
   type: LockType,
-  this_: LockTarget,
+  target: LockTarget,
   signal?: AbortSignal,
 ): Promise<AsyncmuxLock> {
-  if (isLogDebugEnabled()) {
-    log.debug("Requesting {kind} lock.", { kind: type === "W" ? "Write" : "Read" });
-  }
-
-  assertNotReentrant(type, this_);
-
-  if (signal?.aborted) {
+  try {
     if (isLogDebugEnabled()) {
-      log.debug("Request aborted immediately (signal already aborted).");
+      logger.debug("Requesting {kind} lock.", { kind: type === "W" ? "Write" : "Read" });
     }
 
-    return Promise.reject(signal.reason);
-  }
+    assertNotReentrant(type, target);
 
-  const { reject, promise, resolve } = createDeferred<AsyncmuxLock>();
-  const req: LockRequest = {
-    type,
-    reject,
-    signal,
-    resolve,
-  };
-  const state = getOrCreateState(this_);
-
-  if (signal) {
-    req.handleAbort = (): void => {
-      const idx = state.queue.indexOf(req);
-      if (idx !== -1) {
-        if (isLogDebugEnabled()) {
-          log.debug("Request CANCELLED via AbortSignal.");
-        }
-
-        state.queue.splice(idx, 1);
-        reject(signal.reason);
-        processQueue(this_, state);
+    if (signal?.aborted) {
+      if (isLogDebugEnabled()) {
+        logger.debug("Request aborted immediately (signal already aborted).");
       }
+
+      throw signal.reason;
+    }
+
+    const { reject, promise, resolve } = createDeferred<AsyncmuxLock>();
+    const req: LockRequest = {
+      type,
+      reject,
+      signal,
+      resolve,
     };
+    const state = getOrCreateState(target);
 
-    signal.addEventListener("abort", req.handleAbort, { once: true });
+    if (signal) {
+      req.handleAbort = (): void => {
+        const idx = state.queue.indexOf(req);
+        if (idx !== -1) {
+          if (isLogDebugEnabled()) {
+            logger.debug("Request CANCELLED via AbortSignal.");
+          }
+
+          state.queue.splice(idx, 1);
+          reject(signal.reason);
+          processQueue(target, state);
+        }
+      };
+
+      signal.addEventListener("abort", req.handleAbort, { once: true });
+    }
+
+    state.queue.push(req);
+    processQueue(target, state);
+
+    return promise;
+  } catch (error) {
+    return Promise.reject(error);
   }
-
-  state.queue.push(req);
-  processQueue(this_, state);
-
-  return promise;
 }
 
 function assertStage3ClassMethodDecoratorSupport(
@@ -271,12 +271,12 @@ function assertStage3ClassMethodDecoratorSupport(
   throw new DecoratorSupportError();
 }
 
-export interface AsyncClassMethod {
+export interface IAsyncClassMethod {
   // oxlint-disable-next-line typescript/no-explicit-any
   (this: any, ...args: any): Promise<any>;
 }
 
-function isAsyncClassMethod(value: AsyncClassMethod | LockTarget): value is AsyncClassMethod {
+function isAsyncClassMethod(value: IAsyncClassMethod | LockTarget): value is IAsyncClassMethod {
   return typeof value === "function";
 }
 
@@ -293,15 +293,15 @@ function isAbortSignal(value: unknown): value is AbortSignal {
 
 function wrapClassMethod(
   type: LockType,
-  method: AsyncClassMethod,
+  method: IAsyncClassMethod,
   context: unknown,
-): AsyncClassMethod {
+): IAsyncClassMethod {
   assertStage3ClassMethodDecoratorSupport(context);
 
   // oxlint-disable-next-line typescript/no-explicit-any
   return function wrappedClassMethod(this: LockTarget, ...args: any[]): Promise<any> {
-    return (async (lockPromise) => {
-      const lock = await lockPromise;
+    return (async (promise) => {
+      const lock = await promise;
       try {
         // oxlint-disable-next-line typescript/no-unsafe-return
         return await tracker.run(this, type, () => method.apply(this, args));
@@ -312,12 +312,12 @@ function wrapClassMethod(
   };
 }
 
-function asyncmux<TMethod extends AsyncClassMethod>(method: TMethod, context: unknown): TMethod;
-function asyncmux(this_: LockTarget, signal?: AbortSignal): Promise<AsyncmuxLock>;
+function asyncmux<TMethod extends IAsyncClassMethod>(method: TMethod, context: unknown): TMethod;
+function asyncmux(target: LockTarget, signal?: AbortSignal): Promise<AsyncmuxLock>;
 function asyncmux(
-  arg0: AsyncClassMethod | LockTarget,
+  arg0: IAsyncClassMethod | LockTarget,
   arg1?: unknown,
-): AsyncClassMethod | Promise<AsyncmuxLock> {
+): IAsyncClassMethod | Promise<AsyncmuxLock> {
   if (isAsyncClassMethod(arg0)) {
     return wrapClassMethod("W", arg0, arg1);
   }
@@ -325,15 +325,15 @@ function asyncmux(
   return requestLock("W", arg0, isAbortSignal(arg1) ? arg1 : undefined);
 }
 
-function asyncmuxReadonly<TMethod extends AsyncClassMethod>(
+function asyncmuxReadonly<TMethod extends IAsyncClassMethod>(
   method: TMethod,
   context: unknown,
 ): TMethod;
-function asyncmuxReadonly(this_: LockTarget, signal?: AbortSignal): Promise<AsyncmuxLock>;
+function asyncmuxReadonly(target: LockTarget, signal?: AbortSignal): Promise<AsyncmuxLock>;
 function asyncmuxReadonly(
-  arg0: AsyncClassMethod | LockTarget,
+  arg0: IAsyncClassMethod | LockTarget,
   arg1?: unknown,
-): AsyncClassMethod | Promise<AsyncmuxLock> {
+): IAsyncClassMethod | Promise<AsyncmuxLock> {
   if (isAsyncClassMethod(arg0)) {
     return wrapClassMethod("R", arg0, arg1);
   }
@@ -342,30 +342,30 @@ function asyncmuxReadonly(
 }
 
 /**
- * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities.html)
+ * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities/)
  */
-export interface AsyncmuxDecorator {
+export interface IAsyncmuxDecorator {
   /**
-   * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities.html#decorator-asyncmux)
+   * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities/#decorator-asyncmux)
    */
-  <TMethod extends AsyncClassMethod>(method: TMethod, context: unknown): TMethod;
+  <TMethod extends IAsyncClassMethod>(method: TMethod, context: unknown): TMethod;
   /**
-   * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities.html#functional-asyncmux)
+   * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities/#functional-asyncmux)
    */
-  (this_: LockTarget, signal?: AbortSignal): Promise<AsyncmuxLock>;
+  (target: LockTarget, signal?: AbortSignal): Promise<AsyncmuxLock>;
 }
 
 /**
- * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities.html)
+ * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities/)
  */
-export interface AsyncmuxInClass extends AsyncmuxDecorator {
+export interface IAsyncmuxInClass extends IAsyncmuxDecorator {
   /**
-   * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities.html#decorator-asyncmux-readonly)
+   * [API Reference](https://tai-kun.github.io/asyncmux/reference/class-method-utilities/#decorator-asyncmux-readonly)
    */
-  readonly: AsyncmuxDecorator;
+  readonly: IAsyncmuxDecorator;
 }
 
-const asyncmuxInClass: AsyncmuxInClass = /*#__PURE__*/ Object.assign(asyncmux, {
+const asyncmuxInClass: IAsyncmuxInClass = Object.assign(asyncmux, {
   readonly: asyncmuxReadonly,
 });
 

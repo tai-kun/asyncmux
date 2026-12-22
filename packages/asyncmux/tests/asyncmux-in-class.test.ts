@@ -11,7 +11,7 @@ const sleep = (ms: number): Promise<void> =>
 
 const invalidMethod = async (): Promise<void> => {};
 
-const supportsAsyncContext = createAsyncContextStorage() !== undefined;
+const supportsAsyncContext = createAsyncContextStorage() !== null;
 
 describe("基本的なロック取得と解放", () => {
   test("単一の書き込みロックを要求したとき、取得に成功する", async ({ expect }) => {

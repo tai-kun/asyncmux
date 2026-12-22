@@ -32,7 +32,7 @@ catalog:
   "@vitest/coverage-istanbul": 5.1.2
   "@vitest/coverage-v8": 5.1.2
   playwright: 1.66.1
-  vite-plus: 1.11.0
+  vite-plus: 1.11.1
 overrides:
   "@astrojs/check>chokidar": 4.0.1
   "@pierre/theme": 1.0.3

@@ -1,18 +1,19 @@
 import { createDeferred } from "./_deferred.js";
-import log, { isLogDebugEnabled } from "./_logger.js";
+import { logger, isLogDebugEnabled } from "./_logging.js";
 import { createReentrancyGuard } from "./_reentrancy.js";
-import type { LockType, ReentrancyGuard, ReentrancyHandle } from "./_reentrancy.js";
+import type { LockType, IReentrancyHandle } from "./_reentrancy.js";
 import AsyncmuxLock from "./asyncmux-lock.js";
 
-interface LockRequest {
+type LockRequest = {
   readonly key: string | null;
-  readonly reentrancy: ReentrancyHandle | undefined;
+  readonly type: LockType;
+  readonly reentrancy: IReentrancyHandle | undefined;
+
   reject: (ex: unknown) => void;
   resolve: (lock: AsyncmuxLock) => void;
-  readonly type: LockType;
-}
+};
 
-const reentrancyGuard: ReentrancyGuard | undefined = createReentrancyGuard();
+const reentrancyGuard = createReentrancyGuard();
 
 function max(a: number, b: number): number {
   return a > b ? a : b;
@@ -107,34 +108,23 @@ export type AsyncmuxLockOptions = {
 };
 
 export type AsyncmuxOptions = {
-  /**
-   * 再入（同じ非同期コンテキストで保持中のロックと競合するロックの要求）を禁止するかどうかです。
-   *
-   * `true` の場合、競合する要求に対して同期的に `ReentrantLockError` を投げます。
-   *
-   * 同じ同期実行内で開始された並行タスクからの要求は、再入として扱われません。
-   *
-   * `node:async_hooks` の `AsyncLocalStorage` を利用できない環境では、この設定は無視されます。
-   */
   readonly preventReentrancy?: boolean | undefined;
 };
 
 /**
- * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities.html)
+ * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities/)
  */
 export default class Asyncmux {
   readonly #activeState: LockState;
-  #isProcessing: boolean;
-  #needsRecheck: boolean;
   readonly #pendingState: LockState;
   readonly #preventsReentrancy: boolean;
+  #isProcessing: boolean;
+  #needsRecheck: boolean;
   #queue: LockRequest[];
   #queueSwap: LockRequest[];
 
   /**
-   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities.html)
-   *
-   * @param options インスタンスのオプションです。
+   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities/)
    */
   public constructor(options: AsyncmuxOptions = {}) {
     this.#preventsReentrancy = options.preventReentrancy ?? false;
@@ -147,19 +137,19 @@ export default class Asyncmux {
   }
 
   /**
-   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities.html#mux-lock)
+   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities/#mux-lock)
    */
   public lock(): Promise<AsyncmuxLock>;
   /**
-   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities.html#mux-lock-key)
+   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities/#mux-lock-key)
    */
   public lock(key: string): Promise<AsyncmuxLock>;
   /**
-   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities.html#mux-lock-options)
+   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities/#mux-lock-options)
    */
   public lock(options: AsyncmuxLockOptions): Promise<AsyncmuxLock>;
   /**
-   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities.html#mux-lock)
+   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities/#mux-lock)
    */
   public lock(keyOrOptions?: string | AsyncmuxLockOptions): Promise<AsyncmuxLock>;
   public lock(arg0: string | AsyncmuxLockOptions | undefined = {}): Promise<AsyncmuxLock> {
@@ -169,19 +159,19 @@ export default class Asyncmux {
   }
 
   /**
-   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities.html#mux-rlock)
+   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities/#mux-rlock)
    */
   public rLock(): Promise<AsyncmuxLock>;
   /**
-   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities.html#mux-rlock-key)
+   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities/#mux-rlock-key)
    */
   public rLock(key: string): Promise<AsyncmuxLock>;
   /**
-   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities.html#mux-rlock-options)
+   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities/#mux-rlock-options)
    */
   public rLock(options: AsyncmuxLockOptions): Promise<AsyncmuxLock>;
   /**
-   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities.html#mux-rlock)
+   * [API Reference](https://tai-kun.github.io/asyncmux/reference/general-utilities/#mux-rlock)
    */
   public rLock(keyOrOptions?: string | AsyncmuxLockOptions): Promise<AsyncmuxLock>;
   public rLock(arg0: string | AsyncmuxLockOptions | undefined = {}): Promise<AsyncmuxLock> {
@@ -193,7 +183,7 @@ export default class Asyncmux {
   #createLock(req: LockRequest): AsyncmuxLock {
     return new AsyncmuxLock(() => {
       if (isLogDebugEnabled()) {
-        log.debug("Releasing lock: type={type}, key={key}", {
+        logger.debug("Releasing lock: type={type}, key={key}", {
           key: req.key,
           type: req.type,
         });
@@ -203,7 +193,7 @@ export default class Asyncmux {
       req.reentrancy?.unmarkHeld();
 
       if (isLogDebugEnabled()) {
-        log.debug("State after release: {state}", { state: this.#activeState.snapshot() });
+        logger.debug("State after release: {state}", { state: this.#activeState.snapshot() });
       }
 
       this.#tryAcquire();
@@ -222,14 +212,14 @@ export default class Asyncmux {
 
     if (signal?.aborted) {
       if (isLogDebugEnabled()) {
-        log.debug("Request immediately rejected due to aborted signal");
+        logger.debug("Request immediately rejected due to aborted signal");
       }
 
       return Promise.reject(signal.reason);
     }
 
     if (isLogDebugEnabled()) {
-      log.debug("Enqueueing request: type={type}, key={key}", {
+      logger.debug("Enqueueing request: type={type}, key={key}", {
         key,
         type,
       });
@@ -247,7 +237,7 @@ export default class Asyncmux {
     if (signal) {
       const handleAbort = (): void => {
         if (isLogDebugEnabled()) {
-          log.debug("Abort triggered for request: type={type}, key={key}", {
+          logger.debug("Abort triggered for request: type={type}, key={key}", {
             key,
             type,
           });
@@ -291,7 +281,7 @@ export default class Asyncmux {
   #tryAcquire(): void {
     if (this.#isProcessing) {
       if (isLogDebugEnabled()) {
-        log.debug("Already processing. Setting recheck flag.");
+        logger.debug("Already processing. Setting recheck flag.");
       }
 
       this.#needsRecheck = true;
@@ -300,7 +290,7 @@ export default class Asyncmux {
     }
 
     if (isLogDebugEnabled()) {
-      log.debug("Starting tryAcquire. Current queue length: {length}", {
+      logger.debug("Starting tryAcquire. Current queue length: {length}", {
         length: this.#queue.length,
       });
     }
@@ -330,7 +320,7 @@ export default class Asyncmux {
 
           if (!conflictWithActive && !conflictWithQueue) {
             if (isLogDebugEnabled()) {
-              log.debug("Lock acquired: type={type}, key={key}", {
+              logger.debug("Lock acquired: type={type}, key={key}", {
                 key: req.key,
                 type: req.type,
               });
@@ -369,7 +359,7 @@ export default class Asyncmux {
       this.#isProcessing = false;
 
       if (isLogDebugEnabled()) {
-        log.debug("Finished tryAcquire cycle. Remaining queue: {length}", {
+        logger.debug("Finished tryAcquire cycle. Remaining queue: {length}", {
           length: this.#queue.length,
         });
       }

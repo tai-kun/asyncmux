@@ -356,7 +356,7 @@ describe("エッジケースとデバッグログ出力", () => {
     });
 
     try {
-      if (createAsyncContextStorage() !== undefined) {
+      if (createAsyncContextStorage() !== null) {
         const reentrantMux = new Asyncmux({ preventReentrancy: true });
         const heldForReentrant = await reentrantMux.lock("re");
         expect(() => reentrantMux.lock("re")).toThrow(ReentrantLockError);
