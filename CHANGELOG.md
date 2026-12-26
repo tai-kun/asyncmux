@@ -1,5 +1,14 @@
 # Changelog
 
+## asyncmux@1.0.0
+
+### その他
+
+- 依存関係を更新 ([f8df7c6](https://github.com/tai-kun/asyncmux/commit/f8df7c68f82a8d9771c298236dd1282156ad97a5))
+- 依存関係を更新し lint・型エラーを解消 ([2e5b675](https://github.com/tai-kun/asyncmux/commit/2e5b675607f0af7b96137ae5962f500b2898689b))
+
+**Full Changelog**: https://github.com/tai-kun/asyncmux/compare/asyncmux@0.0.13...asyncmux@1.0.0
+
 ## asyncmux@0.0.13
 
 ### ドキュメント

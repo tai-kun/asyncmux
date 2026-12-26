@@ -1,6 +1,6 @@
 {
   "name": "asyncmux",
-  "version": "0.0.13",
+  "version": "1.0.0",
   "description": "A utility for mutual exclusion using asynchronous processing",
   "homepage": "https://tai-kun.github.io/asyncmux/",
   "license": "MIT",
