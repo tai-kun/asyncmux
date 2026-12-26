@@ -63,8 +63,8 @@ importers:
         specifier: 0.3.25
         version: 0.3.25
       skills:
-        specifier: 1.11.0
-        version: 1.11.0
+        specifier: 1.12.2
+        version: 1.12.2
       typescript:
         specifier: 7.1.2
         version: 7.1.2
@@ -75,8 +75,8 @@ importers:
   packages/asyncmux:
     dependencies:
       i18n-error-base:
-        specifier: 0.1.1
-        version: 0.1.1(typescript@7.1.2)
+        specifier: ^1.0.0
+        version: 1.0.0(valibot@1.6.0(typescript@7.1.2))
     devDependencies:
       '@babel/plugin-proposal-decorators':
         specifier: 8.1.7
@@ -109,11 +109,11 @@ importers:
   website:
     devDependencies:
       '@tai-kun/blume-integrations':
-        specifier: 0.0.2
-        version: 0.0.2(astro@7.4.14(@types/node@22.20.7)(@vercel/functions@3.7.6(ws@8.23.2))(jiti@2.7.0)(yaml@2.9.1))(blume@2.3.1(@shikijs/themes@4.6.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@vercel/functions@3.7.6(ws@8.23.2))(csstype@3.2.4)(prettier@3.10.2)(supports-color@7.2.0)(vite@8.4.2(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.2)(yaml@2.9.1))
+        specifier: 0.0.3
+        version: 0.0.3(astro@7.4.14(@types/node@22.20.7)(@vercel/functions@3.7.6(ws@8.23.2))(jiti@2.7.0)(yaml@2.9.1))(blume@2.3.2(@shikijs/themes@4.6.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@vercel/functions@3.7.6(ws@8.23.2))(csstype@3.2.4)(prettier@3.10.2)(supports-color@7.2.0)(vite@8.4.2(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.2)(yaml@2.9.1))
       blume:
-        specifier: 2.3.1
-        version: 2.3.1(@shikijs/themes@4.6.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@vercel/functions@3.7.6(ws@8.23.2))(csstype@3.2.4)(prettier@3.10.2)(supports-color@7.2.0)(vite@8.4.2(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.2)(yaml@2.9.1)
+        specifier: 2.3.2
+        version: 2.3.2(@shikijs/themes@4.6.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@vercel/functions@3.7.6(ws@8.23.2))(csstype@3.2.4)(prettier@3.10.2)(supports-color@7.2.0)(vite@8.4.2(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.2)(yaml@2.9.1)
 
 packages:
 
@@ -1822,8 +1822,9 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  '@tai-kun/blume-integrations@0.0.2':
-    resolution: {integrity: sha512-EIcR7AYdByLAWR2tf2tyE6Q17GXiMjGoC0gSCifv0DEc6mNHmzxUlFf7HsJWaBNLlfDrQ1WmUHPNtzSadKeu0g==}
+  '@tai-kun/blume-integrations@0.0.3':
+    resolution: {integrity: sha512-rS8HvFgKXbRWoNucFKReFN90SxptP6O+IhgozZt4MlQJ8L7MYkOgxXF/sTXSaDEfziobVgxta7DaWtOzBTHm0Q==}
+    engines: {node: '>=22.0.0'}
     peerDependencies:
       astro: '>=7.0.0'
       blume: ^2.0.0
@@ -2801,8 +2802,8 @@ packages:
   bindings@1.5.0:
     resolution: {integrity: sha512-p2q/t/mhvuOj/UeLlV6566GD/guowlr0hHxClI0W9m7MWYkL1F0hLo+0Aexs9HSPCtR1SXQ0TD3MMKrXZajbiQ==}
 
-  blume@2.3.1:
-    resolution: {integrity: sha512-7uZI8lXrsaoeTANfqs+6+ijHfjoCqgCCHX0F2pxtc7vDuFvE5F6bAurrSQnA+m+ydZcGgAZaRZaz0Pc0nnvR+w==}
+  blume@2.3.2:
+    resolution: {integrity: sha512-vMjheOLoGjjJ4GGiluje2ZeBEdBIY2f4xBpqpwET4rr6WGucYtZ9iSyehHGS0dzIewm4I52K+WID/AZXXsj0nQ==}
     engines: {node: '>=22.19.0'}
     hasBin: true
     peerDependencies:
@@ -3553,9 +3554,11 @@ packages:
     resolution: {integrity: sha512-B4FFZ6q/T2jhhksgkbEW3HBvWIfDW85snkQgawt07S7J5QXTk6BkNV+0yAeZrM5QpMAdYlocGoljn0sJ/WQkFw==}
     engines: {node: '>=10.17.0'}
 
-  i18n-error-base@0.1.1:
-    resolution: {integrity: sha512-eTX6WFMmqsLM21sMgfKXhq39TvvLEs4B0XEuWnlj+af2I6PEgKNvB0wPpP9+QioO2QGj+GdXtpRTvCD4lOOrPg==}
+  i18n-error-base@1.0.0:
+    resolution: {integrity: sha512-kYvRBaV18J+oXXLVuxWVBSGZqssMKHULxtbvQyuEmCfRjpMEP0SdoqZgrP60zPyGxQk62tdGC4NKIEit7J4EPw==}
     engines: {node: '>=22.0.0'}
+    peerDependencies:
+      valibot: '>=0.28.0 <2.0.0'
 
   iconv-lite@0.7.3:
     resolution: {integrity: sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==}
@@ -4536,8 +4539,8 @@ packages:
     resolution: {integrity: sha512-Xeg0ma58PRiVJnAZKotI4Re8LKcjRIvle3ynYviPguyb7NVYgMqnhCf0zQxxkKj26vxL0ZPsC9cicDyRDeZbwA==}
     engines: {node: '>=20'}
 
-  skills@1.11.0:
-    resolution: {integrity: sha512-vR7f/MGsM35UERuDF+puDh/7I4YtJEouYMnw1VplAeyvPLu9+sec4Cph6xsZbP0kUpQUEzczb1J5k1SUMFrfrw==}
+  skills@1.12.2:
+    resolution: {integrity: sha512-pXKuBx29GnNqtZcXRmb8tyHhk+IrV62UCLWG0ADeKcsEmlybkWjyy5LG9Lk+JOHBj8g8DmJDj/pKhh/tNoRbeQ==}
     engines: {node: '>=22.20.0'}
     hasBin: true
 
@@ -6637,10 +6640,10 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@tai-kun/blume-integrations@0.0.2(astro@7.4.14(@types/node@22.20.7)(@vercel/functions@3.7.6(ws@8.23.2))(jiti@2.7.0)(yaml@2.9.1))(blume@2.3.1(@shikijs/themes@4.6.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@vercel/functions@3.7.6(ws@8.23.2))(csstype@3.2.4)(prettier@3.10.2)(supports-color@7.2.0)(vite@8.4.2(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.2)(yaml@2.9.1))':
+  '@tai-kun/blume-integrations@0.0.3(astro@7.4.14(@types/node@22.20.7)(@vercel/functions@3.7.6(ws@8.23.2))(jiti@2.7.0)(yaml@2.9.1))(blume@2.3.2(@shikijs/themes@4.6.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@vercel/functions@3.7.6(ws@8.23.2))(csstype@3.2.4)(prettier@3.10.2)(supports-color@7.2.0)(vite@8.4.2(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.2)(yaml@2.9.1))':
     dependencies:
       astro: 7.4.14(@types/node@22.20.7)(@vercel/functions@3.7.6(ws@8.23.2))(jiti@2.7.0)(yaml@2.9.1)
-      blume: 2.3.1(@shikijs/themes@4.6.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@vercel/functions@3.7.6(ws@8.23.2))(csstype@3.2.4)(prettier@3.10.2)(supports-color@7.2.0)(vite@8.4.2(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.2)(yaml@2.9.1)
+      blume: 2.3.2(@shikijs/themes@4.6.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@vercel/functions@3.7.6(ws@8.23.2))(csstype@3.2.4)(prettier@3.10.2)(supports-color@7.2.0)(vite@8.4.2(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.2)(yaml@2.9.1)
 
   '@tai-kun/vp-lint-plugins@0.0.12(vite-plus@1.11.1(@arethetypeswrong/core@0.18.5)(@astrojs/compiler-rs@0.5.3)(@types/node@24.19.5)(@vitest/browser-playwright@5.1.2)(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@arethetypeswrong/core@0.18.5)(@types/node@24.19.5)(jiti@2.7.0)(publint@0.3.25)(typescript@7.1.2)(yaml@2.9.1))(jiti@2.7.0)(playwright@1.66.1)(publint@0.3.25)(typescript@7.1.2)(vitest@5.1.2)(yaml@2.9.1))':
     dependencies:
@@ -7648,7 +7651,7 @@ snapshots:
     dependencies:
       file-uri-to-path: 1.0.0
 
-  blume@2.3.1(@shikijs/themes@4.6.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@vercel/functions@3.7.6(ws@8.23.2))(csstype@3.2.4)(prettier@3.10.2)(supports-color@7.2.0)(vite@8.4.2(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.2)(yaml@2.9.1):
+  blume@2.3.2(@shikijs/themes@4.6.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@vercel/functions@3.7.6(ws@8.23.2))(csstype@3.2.4)(prettier@3.10.2)(supports-color@7.2.0)(vite@8.4.2(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.2)(yaml@2.9.1):
     dependencies:
       '@astrojs/check': 0.9.12(prettier@3.10.2)(typescript@6.0.3)
       '@astrojs/markdown-satteri': 0.4.10
@@ -8550,11 +8553,9 @@ snapshots:
 
   human-signals@2.1.0: {}
 
-  i18n-error-base@0.1.1(typescript@7.1.2):
+  i18n-error-base@1.0.0(valibot@1.6.0(typescript@7.1.2)):
     dependencies:
       valibot: 1.6.0(typescript@7.1.2)
-    transitivePeerDependencies:
-      - typescript
 
   iconv-lite@0.7.3:
     dependencies:
@@ -9797,7 +9798,7 @@ snapshots:
 
   sisteransi@2.0.1: {}
 
-  skills@1.11.0:
+  skills@1.12.2:
     dependencies:
       nostics: 1.4.0
       tar: 8.1.8
