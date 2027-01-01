@@ -12,6 +12,7 @@ const TEST_CONFIG_FILES = {
 
 const NO_CHECK_PATHS = [
   "**/.history/**",
+  "**/.mutator/**",
   "**/coverage/**",
   "**/dist/**",
   "**/*.md",
