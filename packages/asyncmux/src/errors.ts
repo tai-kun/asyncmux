@@ -34,7 +34,7 @@ export class LockReleasedError extends ErrorBase<undefined> {
   }
 
   public constructor(options?: ErrorOptions) {
-    super("Lock id already released", options);
+    super("Lock is already released", options);
   }
 }
 
