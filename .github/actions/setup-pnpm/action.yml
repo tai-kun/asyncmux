@@ -4,6 +4,12 @@ description: "mise をセットアップし、pnpm ストアのキャッシュ�
 runs:
   using: "composite"
   steps:
+    - name: "Git の安全なディレクトリーを設定"
+      shell: bash
+      run: |
+        set -euo pipefail
+        git config --global --add safe.directory "${GITHUB_WORKSPACE:-$PWD}"
+
     - name: "mise をセットアップ"
       uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
 
