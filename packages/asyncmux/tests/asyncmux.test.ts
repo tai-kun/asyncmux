@@ -1,4 +1,4 @@
-import { test, describe, beforeEach } from "vite-plus/test";
+import { vi, test, describe, beforeEach } from "vite-plus/test";
 
 import { createAsyncContextStorage } from "../src/_async-context.js";
 import Asyncmux from "../src/asyncmux.js";
@@ -437,5 +437,166 @@ describe("エッジケースとデバッグログ出力", () => {
 
     // 検証
     expect(order).toStrictEqual(["second", "third"]);
+  });
+
+  test("rLock(key) の文字列引数指定は別キーの書き込みロックと競合しない", async ({ expect }) => {
+    // 準備
+    const mux = new Asyncmux();
+    const rLockA = await mux.rLock("a");
+
+    // 実行
+    const wLockB = await mux.lock("b");
+
+    // 検証
+    expect(wLockB.released).toBe(false);
+    wLockB.release();
+    rLockA.release();
+  });
+
+  test("グローバル書き込みロックはグローバル読み取り・ローカル読み取りと競合し、グローバル読み取りはグローバル書き込み・ローカル書き込みと競合する", async ({
+    expect,
+  }) => {
+    // 1. グローバル読み取り保持中はグローバル書き込みが待機する
+    const mux1 = new Asyncmux();
+    const gr1 = await mux1.rLock();
+    let gw1Acquired = false;
+    const gw1Promise = mux1.lock().then((lock) => {
+      gw1Acquired = true;
+      return lock;
+    });
+    await sleep(10);
+    expect(gw1Acquired).toBe(false);
+    gr1.release();
+    const gw1 = await gw1Promise;
+    expect(gw1Acquired).toBe(true);
+    gw1.release();
+
+    // 2. ローカル読み取り保持中はグローバル書き込みが待機する
+    const mux2 = new Asyncmux();
+    const lr2 = await mux2.rLock("k");
+    let gw2Acquired = false;
+    const gw2Promise = mux2.lock().then((lock) => {
+      gw2Acquired = true;
+      return lock;
+    });
+    await sleep(10);
+    expect(gw2Acquired).toBe(false);
+    lr2.release();
+    const gw2 = await gw2Promise;
+    expect(gw2Acquired).toBe(true);
+    gw2.release();
+
+    // 3. グローバル書き込み保持中はグローバル読み取りが待機する
+    const mux3 = new Asyncmux();
+    const gw3 = await mux3.lock();
+    let gr3Acquired = false;
+    const gr3Promise = mux3.rLock().then((lock) => {
+      gr3Acquired = true;
+      return lock;
+    });
+    await sleep(10);
+    expect(gr3Acquired).toBe(false);
+    gw3.release();
+    const gr3 = await gr3Promise;
+    expect(gr3Acquired).toBe(true);
+    gr3.release();
+
+    // 4. ローカル書き込み保持中はグローバル読み取りが待機する
+    const mux4 = new Asyncmux();
+    const lw4 = await mux4.lock("k");
+    let gr4Acquired = false;
+    const gr4Promise = mux4.rLock().then((lock) => {
+      gr4Acquired = true;
+      return lock;
+    });
+    await sleep(10);
+    expect(gr4Acquired).toBe(false);
+    lw4.release();
+    const gr4 = await gr4Promise;
+    expect(gr4Acquired).toBe(true);
+    gr4.release();
+  });
+
+  test("待機中のグローバル書き込みを中断すると後続の別キー読み取りが即座に取得され、取得済みロックの abort リスナーは解除される", async ({
+    expect,
+  }) => {
+    // 準備
+    const mux = new Asyncmux();
+    const holder = await mux.lock("a");
+    const gwCtrl = new AbortController();
+    const rCtrl = new AbortController();
+    using gwAddSpy = vi.spyOn(gwCtrl.signal, "addEventListener");
+    using rAddSpy = vi.spyOn(rCtrl.signal, "addEventListener");
+    using rRemoveSpy = vi.spyOn(rCtrl.signal, "removeEventListener");
+
+    // 実行: グローバル書き込みを先頭に待機させ、後続に別キー読み取りを積む
+    const gwPending = mux.lock({ signal: gwCtrl.signal });
+    let rAcquired = false;
+    const rPending = mux
+      .rLock({
+        key: "b",
+        signal: rCtrl.signal,
+      })
+      .then((lock) => {
+        rAcquired = true;
+        return lock;
+      });
+    await sleep(10);
+    expect(rAcquired).toBe(false);
+
+    // グローバル書き込みを中断すると後続の rLock("b") が即時取得される
+    gwCtrl.abort("cancel-gw");
+    await expect(gwPending).rejects.toBe("cancel-gw");
+    const rLock = await rPending;
+
+    // 検証
+    expect(rAcquired).toBe(true);
+    expect(gwAddSpy).toHaveBeenCalledWith("abort", expect.any(Function), { once: true });
+    expect(rAddSpy).toHaveBeenCalledWith("abort", expect.any(Function), { once: true });
+    const rListener = rAddSpy.mock.calls[0]?.[1];
+    expect(rRemoveSpy).toHaveBeenCalledWith("abort", rListener);
+
+    rLock.release();
+    holder.release();
+  });
+
+  test("ローカル書き込み待機中の別キー読み取りは追い越せるが、グローバル書き込み待機中の後続は追い越せない", async ({
+    expect,
+  }) => {
+    // 1. ローカル書き込みがブロックされていても別キーの読み取りは取得できる
+    const mux1 = new Asyncmux();
+    const rA = await mux1.rLock("a");
+    const rC = await mux1.rLock("c");
+    const wA = mux1.lock("a");
+    let rBAcquired = false;
+    const rBPromise = mux1.rLock("b").then((lock) => {
+      rBAcquired = true;
+      return lock;
+    });
+    rC.release();
+    const rB = await rBPromise;
+    expect(rBAcquired).toBe(true);
+    rB.release();
+    rA.release();
+    (await wA).release();
+
+    // 2. グローバル書き込みが先頭待機している場合、別キーの解放でも後続は追い越せない
+    const mux2 = new Asyncmux();
+    const r2A = await mux2.rLock("a");
+    const r2C = await mux2.rLock("c");
+    const gw = mux2.lock();
+    let r2BAcquired = false;
+    const r2BPromise = mux2.rLock("b").then((lock) => {
+      r2BAcquired = true;
+      return lock;
+    });
+    r2C.release();
+    await sleep(10);
+    expect(r2BAcquired).toBe(false);
+    r2A.release();
+    (await gw).release();
+    const r2B = await r2BPromise;
+    expect(r2BAcquired).toBe(true);
+    r2B.release();
   });
 });

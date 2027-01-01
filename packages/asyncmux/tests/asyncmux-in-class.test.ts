@@ -1,8 +1,10 @@
-import { test, describe } from "vite-plus/test";
+import { vi, test, describe } from "vite-plus/test";
 
 import { createAsyncContextStorage } from "../src/_async-context.js";
 import asyncmux from "../src/asyncmux-in-class.js";
 import { ReentrantLockError, DecoratorSupportError } from "../src/errors.js";
+
+const dummyAsyncMethod = async (): Promise<string> => "ok";
 
 const sleep = (ms: number): Promise<void> =>
   new Promise<void>((resolve) => {
@@ -539,5 +541,99 @@ describe("デバッグログ出力と待機キューのエッジケース", () =
     // 検証
     expect(wLock.released).toBe(true);
     expect(rLock.released).toBe(true);
+  });
+
+  test("キュー経由で取得した書き込み・読み取りロックの abort リスナーは once: true で登録され取得時に解除される", async ({
+    expect,
+  }) => {
+    // 準備
+    const target = {};
+    const holder = await asyncmux(target);
+    const wCtrl = new AbortController();
+    const rCtrl = new AbortController();
+    using wAdd = vi.spyOn(wCtrl.signal, "addEventListener");
+    using wRemove = vi.spyOn(wCtrl.signal, "removeEventListener");
+    using rAdd = vi.spyOn(rCtrl.signal, "addEventListener");
+    using rRemove = vi.spyOn(rCtrl.signal, "removeEventListener");
+
+    // 実行
+    const wPending = asyncmux(target, wCtrl.signal);
+    const rPending = asyncmux.readonly(target, rCtrl.signal);
+    holder.release();
+
+    const wLock = await wPending;
+    expect(wAdd).toHaveBeenCalledWith("abort", expect.any(Function), { once: true });
+    expect(wRemove).toHaveBeenCalledWith("abort", wAdd.mock.calls[0]?.[1]);
+    wLock.release();
+
+    const rLock = await rPending;
+    expect(rAdd).toHaveBeenCalledWith("abort", expect.any(Function), { once: true });
+    expect(rRemove).toHaveBeenCalledWith("abort", rAdd.mock.calls[0]?.[1]);
+    rLock.release();
+  });
+
+  test("待機中の書き込みロックを中断すると後続の読み取りロックが即座に取得される", async ({
+    expect,
+  }) => {
+    // 準備
+    const target = {};
+    const rHolder = await asyncmux.readonly(target);
+    const wCtrl = new AbortController();
+
+    // 実行
+    const wPending = asyncmux(target, wCtrl.signal);
+    let r2Acquired = false;
+    const r2Pending = asyncmux.readonly(target).then((lock) => {
+      r2Acquired = true;
+      return lock;
+    });
+    await sleep(10);
+    expect(r2Acquired).toBe(false);
+
+    wCtrl.abort("abort-writer");
+    await expect(wPending).rejects.toBe("abort-writer");
+    const r2 = await r2Pending;
+
+    // 検証
+    expect(r2Acquired).toBe(true);
+    r2.release();
+    rHolder.release();
+  });
+
+  test("addInitializer が関数でないデコレーターコンテキストは DecoratorSupportError を投げ、不正な signal オブジェクトは無視する", async ({
+    expect,
+  }) => {
+    // デコレーターコンテキスト検証
+    expect(() => asyncmux(dummyAsyncMethod, { addInitializer: "not-a-function" })).toThrow(
+      DecoratorSupportError,
+    );
+
+    // 不正な signal 形状の無視検証
+    const target1 = {};
+    const target2 = {};
+    const badSignal1 = new Proxy(new AbortController().signal, {
+      get(_obj, prop) {
+        if (prop === "aborted") {
+          return "yes";
+        }
+
+        return () => {};
+      },
+    });
+    const badSignal2 = new Proxy(new AbortController().signal, {
+      get(_obj, prop) {
+        if (prop === "aborted") {
+          return false;
+        }
+
+        return "nope";
+      },
+    });
+    const lock1 = await asyncmux(target1, badSignal1);
+    const lock2 = await asyncmux.readonly(target2, badSignal2);
+    expect(lock1.released).toBe(false);
+    expect(lock2.released).toBe(false);
+    lock1.release();
+    lock2.release();
   });
 });
