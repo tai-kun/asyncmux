@@ -39,7 +39,7 @@ describe("LockReleasedError", () => {
 
     // 検証
     expect(error.name).toBe("AsyncmuxLockReleasedError");
-    expect(enMessage).toBe("Lock id already released");
+    expect(enMessage).toBe("Lock is already released");
     expect(jaMessage).toBe("ロックはすでに解放済みです。");
   });
 });
