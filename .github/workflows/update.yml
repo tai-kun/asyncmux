@@ -38,7 +38,7 @@ jobs:
       DRY_RUN: ${{ inputs.dry-run && 'true' || 'false' }}
     steps:
       - name: "チェックアウト"
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # 既定の資格情報は使いません。更新で書き換わったコードに push 権限を渡さないため、コミットも push もしません。
           persist-credentials: false
